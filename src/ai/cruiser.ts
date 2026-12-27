@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { STREET } from '../data/compile';
-import { BODY_MATERIAL, SkinBuilder } from '../characters/mesh';
+import { PROP_MATERIAL, SkinBuilder } from '../characters/mesh';
 import { FONT, paint } from './canvas';
 
 const BLACK = 0x0b0c0f, WHITE = 0xd9dbdc, GLASS = 0x0a0f14, TRIM = 0x15171a, CHROME = 0x9ba1a8;
@@ -96,9 +96,9 @@ export class Cruiser {
 
   constructor() {
     const p = buildParts(), d = buildDecals(), g = this.group, add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-    const body = add(p.body, BODY_MATERIAL); body.castShadow = true; body.receiveShadow = true;
-    for (const [x, z] of [[0.84, 1.55], [-0.84, 1.55], [0.84, -1.5], [-0.84, -1.5]]) { const w = add(p.wheel, BODY_MATERIAL, x, 0.335, z); w.castShadow = true; this.wheels.push(w); }
-    for (const s of [1, -1]) { const h = add(p.door, BODY_MATERIAL, s * 0.945, 0, 0.98); h.scale.x = s; h.castShadow = true; h.visible = false; this.doors.push(h); }
+    const body = add(p.body, PROP_MATERIAL); body.castShadow = true; body.receiveShadow = true;
+    for (const [x, z] of [[0.84, 1.55], [-0.84, 1.55], [0.84, -1.5], [-0.84, -1.5]]) { const w = add(p.wheel, PROP_MATERIAL, x, 0.335, z); w.castShadow = true; this.wheels.push(w); }
+    for (const s of [1, -1]) { const h = add(p.door, PROP_MATERIAL, s * 0.945, 0, 0.98); h.scale.x = s; h.castShadow = true; h.visible = false; this.doors.push(h); }
     add(p.lamp, this.lamp); add(p.tail, this.tail); add(p.pod, this.red, 0.36, 1.525, -0.42); add(p.pod, this.blue, -0.36, 1.525, -0.42);
     for (const s of [1, -1]) { const t = add(p.side, d.side, s * 0.972, 0.62, -0.5); t.rotation.y = (s * Math.PI) / 2; }
     add(p.roof, d.roof, 0, 1.442, -0.92).rotation.y = Math.PI;
@@ -174,7 +174,7 @@ export function barricade(): { group: THREE.Group; lamp: THREE.MeshBasicMaterial
   const b = new SkinBuilder(), g = new THREE.Group(), lamp = new THREE.MeshBasicMaterial({ color: 0xffa020 });
   for (const y of [0.55, 0.88]) for (let i = 0; i < 8; i++) b.box(0, y, -0.98 + i * 0.28, 0.035, 0.2, 0.285, { color: i % 2 ? 0xe9e6de : 0xd85a1c, rough: 0.5 }, 0);
   for (const z of [-0.85, 0.85]) for (const s of [-1, 1]) b.box(s * 0.17, 0.48, z, 0.05, 1.0, 0.06, { color: 0xb9b4a8, rough: 0.7 }, 0, [0, 0, s * 0.32]);
-  const m = new THREE.Mesh(b.build(1.5, 0.5), BODY_MATERIAL); m.castShadow = true; g.add(m);
+  const m = new THREE.Mesh(b.build(1.5, 0.5), PROP_MATERIAL); m.castShadow = true; g.add(m);
   for (const z of [-0.8, 0.8]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), lamp); l.position.set(0, 1.07, z); g.add(l); }
   return { group: g, lamp };
 }
