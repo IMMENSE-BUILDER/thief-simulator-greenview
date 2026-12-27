@@ -3,6 +3,7 @@ import type { GameContext } from '../core/context';
 import { makeNoise } from '../core/noise';
 import type { Furniture, House, HouseId, Level, NoiseEvent, NoiseKind, Opening, Spot } from '../core/types';
 import { ITEMS } from '../data/items';
+import { outwardYaw } from '../world/house';
 import { buildRoute, type Route } from './nav';
 import type { Npc } from './npc';
 import { hearing, visibilityOf } from './perception';
@@ -10,7 +11,7 @@ import type { PoliceForce } from './police';
 
 export type EvidenceKind = 'door' | 'break' | 'cut' | 'loot' | 'container';
 /** Something out of place that people can notice when they look at it. */
-export interface Evidence { kind: EvidenceKind; houseId: HouseId; id: string; x: number; z: number; level: Level; weight: number; opening?: Opening; noticed: boolean }
+export interface Evidence { kind: EvidenceKind; houseId: HouseId; id: string; x: number; z: number; level: Level; weight: number; /** Furniture-sized: its absence shows from across a room. */ big?: boolean; opening?: Opening; noticed: boolean }
 export interface SearchPoint { spot: Spot; hide: Furniture | null }
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -43,7 +44,7 @@ export class Sim {
       else if (how === 'open' && o.kind !== 'gate') add('door', o.exterior ? 0.45 : 0.2);
       else if (how === 'close') drop(['door']);
     });
-    bus.on('lootTaken', ({ loot: l }) => { if (l.container === null) this.evidence.push({ kind: 'loot', houseId: l.houseId, id: l.id, x: l.x, z: l.z, level: l.level, weight: ITEMS[l.item].heavy ? 0.6 : 0.15 + Math.min(0.55, ITEMS[l.item].value / 3000), noticed: false }); });
+    bus.on('lootTaken', ({ loot: l }) => { if (l.container === null) this.evidence.push({ kind: 'loot', houseId: l.houseId, id: l.id, x: l.x, z: l.z, level: l.level, weight: ITEMS[l.item].heavy ? 0.6 : 0.15 + Math.min(0.55, ITEMS[l.item].value / 3000), big: ITEMS[l.item].heavy, noticed: false }); });
     bus.on('containerOpened', ({ furniture: f }) => { if (f.houseId) this.evidence.push({ kind: 'container', houseId: f.houseId, id: f.id, x: f.x, z: f.z, level: f.level, weight: f.spec.container === 'search' ? 0.12 : 0.65, noticed: false }); });
   }
 
@@ -55,6 +56,14 @@ export class Sim {
   readonly nightLamps = new Set(['h103.landing', 'h104.corridor', 'h106.hall']);
   tendNightLamps() { const on = this.dimIndoors; for (const id of this.nightLamps) { const l = this.ctx.lights.room(id); if (l && l.on !== on && (on || !this.npcs.some((n) => n.lamps.has(id)))) l.on = on; } }
   house(id: HouseId): House { return this.ctx.houses.find((h) => h.id === id)!; }
+
+  private readonly handles = new Map<string, { x: number; z: number }>();
+  /** Where a door's handle is: opposite its hinge, or the middle of a double door. */
+  handle(o: Opening) {
+    let p = this.handles.get(o.id);
+    if (!p) { const yaw = outwardYaw(this.house(o.houseId), o), w = o.width >= 1.4 ? 0.1 : o.width / 2 - 0.1; this.handles.set(o.id, (p = { x: o.x + Math.cos(yaw) * w, z: o.z - Math.sin(yaw) * w })); }
+    return p;
+  }
 
   reset() {
     this.evidence.length = 0; this.suspicion.clear(); this.caughtAt = -99; this.wasHidden = null;

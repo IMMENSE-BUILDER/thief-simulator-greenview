@@ -14,6 +14,11 @@ export interface Rig extends Character {
   setTorch(on: boolean): void;
   setPhone(on: boolean): void;
   setPointing(on: boolean): void;
+  /** Height of the surface the hands work on in `type` and `cook`; 0 for none. */
+  work: number;
+  /** Put the right hand on a point in the world, such as a door handle. */
+  setReach(x: number | null, y?: number, z?: number): void;
+  setGround(at: ((x: number, z: number, y: number) => number) | null): void;
   /** Swap clothes: `night` is pyjamas. */
   dress(outfit: 'day' | 'night'): void;
   /** World position and direction of the torch lens; returns false when the torch is away. */
@@ -81,6 +86,8 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
   const input = { phase: seed / 6.28, speed: 0, time: seed * 10, seat: 0.45, seed };
   let pose: Pose = 'idle', blend = 1, blendTime = 0.25, half = 0, held: THREE.Object3D | null = null, heldHalf = 0.3, heldSide = false;
   let kTorch = 0, kPhone = 0, kPoint = 0, torchOn = false, phoneOn = false, pointing = false, lookYaw = 0, lookPitch = 0, headYaw = 0, headPitch = 0;
+  let ground: ((x: number, z: number, y: number) => number) | null = null, kGround = 0, kReach = 0, kWork = 0, workY = 0, reaching = false, lastYaw = 0, turnRate = 0, turnPhase = 0, kTurn = 0;
+  const footY = [0, 0], step = [0, 0], reachAt = new THREE.Vector3(), hand = new THREE.Vector3();
   evalPose('idle', input, cur); from.set(cur);
   const holder = new THREE.Group(); bones[B.chest].add(holder);
   const upper = new THREE.Quaternion(), lower = new THREE.Quaternion(), pole = new THREE.Vector3(), target = new THREE.Vector3(), chestQ = new THREE.Quaternion();
@@ -88,7 +95,7 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
 
   const apply = () => {
     root.position.set(0, cur[I.rootY], cur[I.rootZ]); root.rotation.x = cur[I.rootPitch];
-    const h = bones[B.hips]; h.position.set(cur[I.hip], cur[I.hip + 1], cur[I.hip + 2]);
+    const h = bones[B.hips]; h.position.set(cur[I.hip], cur[I.hip + 1] + Math.min(0, step[0], step[1]) * 0.75, cur[I.hip + 2]);
     rot(B.hips, I.hipRot); rot(B.spine, I.spine); rot(B.chest, I.chest);
     bones[B.neck].quaternion.setFromEuler(eul.set(cur[I.head] * 0.4 + headPitch * 0.4, cur[I.head + 1] * 0.4 + headYaw * 0.4, cur[I.head + 2] * 0.4, 'YXZ'));
     bones[B.head].quaternion.setFromEuler(eul.set(cur[I.head] * 0.6 + headPitch * 0.6, cur[I.head + 1] * 0.6 + headYaw * 0.6, cur[I.head + 2] * 0.6, 'YXZ'));
@@ -96,7 +103,7 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
     qB.copy(h.quaternion).invert();
     for (const L of [true, false]) {
       const f = L ? I.footL : I.footR, sd = L ? 1 : -1, splay = cur[f + 4], o = L ? HIP_L : HIP_R, th = bones[L ? B.thighL : B.thighR], sh = bones[L ? B.shinL : B.shinR], ft = bones[L ? B.footL : B.footR];
-      target.set(cur[f], cur[f + 1], cur[f + 2]).sub(h.position).applyQuaternion(qB);
+      target.set(cur[f], cur[f + 1] + step[L ? 0 : 1], cur[f + 2]).sub(h.position).applyQuaternion(qB);
       pole.set(sd * Math.sin(splay), 0.12, Math.cos(splay)).applyQuaternion(qB);
       solveLimb(o, target, pole, THIGH, SHIN, -1, upper, lower);
       th.quaternion.copy(upper); sh.quaternion.copy(lower);
@@ -104,9 +111,20 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
       ft.quaternion.setFromEuler(eul.set(cur[f + 3], sd * splay * 0.6, 0, 'YXZ')).premultiply(qC);
     }
     chestQ.copy(h.quaternion).multiply(bones[B.spine].quaternion).multiply(bones[B.chest].quaternion);
+    const placed = kWork > 0.01 || kReach > 0.01;
+    if (placed) bones[B.chest].updateWorldMatrix(true, false);
     for (const L of [true, false]) {
       const at = L ? I.handL : I.handR, sd = L ? 1 : -1, o = L ? SHOULDER_L : SHOULDER_R, out = cur[at + 3], ar = bones[L ? B.armL : B.armR], fo = bones[L ? B.foreL : B.foreR], ha = bones[L ? B.handL : B.handR];
       target.set(o.x + cur[at], o.y + cur[at + 1], o.z + cur[at + 2]);
+      if (placed) {
+        // Hands on real things: the worktop in front, or the handle being reached for.
+        if (kWork > 0.01) {
+          const t = input.time, type = pose === 'type', a = type ? 0 : t * 3.1 + seed;
+          hand.set(sd * (type ? 0.11 : 0.15) + (L || type ? 0 : 0.05 * Math.cos(a)), workY + 0.055 + (type ? 0.008 * Math.sin(t * (L ? 11 : 13.7) + seed) : L ? 0 : 0.012 * Math.sin(a * 2)), (type ? 0.37 : 0.42) + (L || type ? 0 : 0.045 * Math.sin(a)));
+          target.lerp(bones[B.chest].worldToLocal(group.localToWorld(hand)), kWork);
+        }
+        if (!L && kReach > 0.01) target.lerp(bones[B.chest].worldToLocal(hand.copy(reachAt)), kReach);
+      }
       pole.set(sd * Math.min(0.9, out), -0.55, -0.75 + Math.max(0, out - 0.6) * 1.2);
       solveLimb(o, target, pole, UP, FORE, 1, upper, lower);
       ar.quaternion.copy(upper); fo.quaternion.copy(lower);
@@ -119,8 +137,34 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
     }
   };
 
+  /** Feet shuffle round under a body that turns without walking: each one stays put while the other is lifted. */
+  const turnInPlace = (dt: number) => {
+    const yaw = group.rotation.y, d = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw)); lastYaw = yaw;
+    if (dt <= 0) return;
+    turnRate += (d / dt - turnRate) * (1 - Math.exp(-dt * 12));
+    const on = (pose === 'idle' || pose === 'aim_light' || pose === 'phone' || pose === 'cook') && Math.abs(turnRate) > 0.35 && Math.abs(turnRate) < 14;
+    kTurn += (+on - kTurn) * (1 - Math.exp(-dt * 10));
+    if (kTurn < 0.01) return;
+    turnPhase += Math.abs(d) / 1.1;
+    for (const [at, off] of [[I.footL, 0], [I.footR, 0.5]]) {
+      const p = (turnPhase + off) % 1, s = p < 0.5 ? 0.5 - p * 2 : -0.5 + (p - 0.5) * 2, a = s * 0.55 * Math.sign(turnRate) * kTurn, x = cur[at], z = cur[at + 2];
+      cur[at] = x * Math.cos(a) + z * Math.sin(a); cur[at + 2] = z * Math.cos(a) - x * Math.sin(a); if (p >= 0.5) cur[at + 1] += 0.055 * Math.sin((p - 0.5) * 2 * Math.PI) * kTurn;
+    }
+  };
+  /** Each foot rests on the tread below it, not on the slope the body follows. */
+  const standOn = (dt: number) => {
+    kGround += (+!!ground - kGround) * (1 - Math.exp(-dt * 10));
+    if (kGround < 0.01) { step[0] = step[1] = 0; return; }
+    const { x, y, z } = group.position, s = Math.sin(group.rotation.y), c = Math.cos(group.rotation.y);
+    [I.footL, I.footR].forEach((at, i) => {
+      const fx = cur[at], fz = cur[at + 2] + 0.05;
+      if (ground) footY[i] += (ground(x + fx * c + fz * s, z + fz * c - fx * s, y) - footY[i]) * (1 - Math.exp(-dt * 20)); else footY[i] = y;
+      step[i] = Math.max(-0.3, Math.min(0.3, footY[i] - y)) * kGround;
+    });
+  };
+
   const rig: Rig = {
-    group, seat: 0.45, onStep: null,
+    group, seat: 0.45, work: 0, onStep: null,
     get pose() { return pose; },
     setPose(p, speed = 0) {
       input.speed = speed;
@@ -130,6 +174,8 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
       from.set(cur); pose = p; blend = 0;
     },
     look(y, p = 0) { lookYaw = Math.max(-1.25, Math.min(1.25, y)); lookPitch = Math.max(-0.6, Math.min(0.6, p)); },
+    setReach(x, y = 0, z = 0) { reaching = x !== null; if (x !== null) reachAt.set(x, y, z); },
+    setGround(at) { if (at && !ground) footY[0] = footY[1] = group.position.y; ground = at; },
     setTorch(on) { torchOn = on; }, setPhone(on) { phoneOn = on; }, setPointing(on) { pointing = on; },
     dress(o) { const g = humanGeometry(outfitOf(o), look, variant); if (mesh.geometry !== g) mesh.geometry = g; },
     torchAt(pos, dir) {
@@ -155,6 +201,9 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
       if (kTorch > 0.01) layerTorch(cur, kTorch, low);
       if (kPhone > 0.01) layerPhone(cur, kPhone);
       if (kPoint > 0.01) layerPoint(cur, kPoint, input.time);
+      if (rig.work) workY = rig.work;
+      kWork += (+(rig.work > 0 && (pose === 'type' || pose === 'cook')) - kWork) * ease; kReach += (+reaching - kReach) * (1 - Math.exp(-dt * 13));
+      turnInPlace(dt); standOn(dt);
       headYaw += (lookYaw - headYaw) * ease; headPitch += (lookPitch - headPitch) * ease;
       if (held) {
         const z = 0.31, x = heldHalf - 0.185 + (heldSide ? 0.012 : -0.05), y = heldSide ? -0.34 : -0.4;

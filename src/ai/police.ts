@@ -5,6 +5,7 @@ import { createRig } from '../characters';
 import { STREET } from '../data/compile';
 import { Cruiser, barricade, type Waypoint } from './cruiser';
 import { Hunter } from './guard';
+import { REMARK } from './npc';
 import { dist, type SearchPoint } from './sim';
 
 const LANE = 1.85, NAMES = ['Officer Ramirez', 'Officer Chen', 'Officer Boyd', 'Officer Novak', 'Officer Hayes', 'Officer Ruiz', 'Officer Lind', 'Officer Park'];
@@ -17,11 +18,13 @@ class Officer extends Hunter {
   /** Side of the car this officer rides on. */
   side = 1;
   posted: Spot | null = null;
+  /** Which sweep this officer works through: rooms, yard, or sidewalks. */
+  beat = 0;
   private wait = 0;
   constructor(sim: Sim, private force: PoliceForce, i: number) { super(sim, createRig('police'), `police${i}`, NAMES[i % NAMES.length], null); this.range = 17; this.runPace = 4.45; this.fov = 1.45; this.searchPace = 1.9; this.present = false; }
   canPass = (o: Opening) => o.kind !== 'vault' && o.kind !== 'garage';
   protected shouldShut() { return false; }
-  protected notice(_e: Evidence) {}
+  protected notice(_e: Evidence) { this.remark(REMARK.eye); }
   reset() { this.clear(); this.present = false; this.posted = null; }
   protected absent() {}
 
@@ -46,10 +49,10 @@ class Officer extends Hunter {
     if (dist(this, this.posted) > 0.5) { this.go(this.posted, 1.6); this.travel(dt); } else { this.halt(); this.mover.speed = 0; this.mover.turn(-Math.PI / 2 + Math.sin(this.sim.now * 0.5 + this.side) * 0.9, dt, 1.5); }
   }
   protected searchDone() { this.goal = null; }
-  protected raise() { this.force.sighted(this.lastKnown ?? this.spot, this); }
+  protected raise() { this.remark(REMARK.radio); this.force.sighted(this.lastKnown ?? this.spot, this); }
   protected giveUp(at: Spot) { if (this.posted) { this.mode = 'search'; this.goal = null; } else this.beginSearch(at, 6, 0.5); }
-  assist(at: Spot) { if (this.present && this.mode === 'search' && !this.posted) { this.plan = this.sim.searchPlan(at, this.houseId, 4, 0.4, 11); this.goal = null; } }
-  recall() { if (this.present) { this.halt(); this.mode = 'board'; this.activity = 'Leaving'; this.go(this.doorSpot(), 2.6, true); } }
+  assist(at: Spot) { if (this.present && this.mode === 'search' && !this.posted) { this.remark(REMARK.radio, 1.4); this.plan = this.sim.searchPlan(at, this.houseId, 4, 0.4, 11); this.goal = null; } }
+  recall() { if (this.present) { this.keepLit(null); this.halt(); this.mode = 'board'; this.activity = 'Leaving'; this.go(this.doorSpot(), 2.6, true); } }
   private board(dt: number) {
     if (this.travel(dt)) { this.present = false; this.halt(); }
   }
@@ -63,7 +66,8 @@ export class PoliceForce {
   private blockIn = 0;
   private blockCars: Cruiser[] = [];
   private readonly barriers: ReturnType<typeof barricade>[] = [];
-  private points: SearchPoint[] = [];
+  /** Ordered sweeps: rooms from the front door up, a lap of the yard, then the sidewalks. */
+  private sweeps: SearchPoint[][] = [];
   private deployT = new Map<Cruiser, number>();
   private queue: { car: Cruiser; delay: number; from: Waypoint[]; to: Waypoint[]; yaw: number | null }[] = [];
   private sightings = 0;
@@ -80,7 +84,7 @@ export class PoliceForce {
     for (const c of this.cars) c.retire();
     for (const o of this.officers) { o.reset(); this.unlist(o); }
     for (const b of this.barriers) b.group.visible = false;
-    this.blockCars = []; this.queue = []; this.deployT.clear(); this.points = []; this.sightings = 0; this.lastSight = -99; this.glow.intensity = 0;
+    this.blockCars = []; this.queue = []; this.deployT.clear(); this.sweeps = []; this.sightings = 0; this.lastSight = -99; this.glow.intensity = 0;
     Object.assign(this.state, { phase: 'none', timer: 0, wanted: 0, houseId: null, reason: '', lastKnown: null, roadblock: false });
     for (let i = 0; i < 6; i++) this.sim.ctx.audio.loop('siren', 0, { key: `siren${i}` });
   }
@@ -144,7 +148,7 @@ export class PoliceForce {
   }
   private reserve() { const c = this.car(); c.active = true; c.group.visible = false; return c; }
   private redeploy() {
-    const p = this.state; this.points = [];
+    const p = this.state; this.sweeps = [];
     for (const o of this.officers) if (o.present) { o.mode = 'search'; o.houseId = p.houseId; o.halt(); }
     this.setPhase(this.officers.some((o) => o.present) ? 'searching' : 'countdown', this.officers.some((o) => o.present) ? 60 : 20);
   }
@@ -171,7 +175,7 @@ export class PoliceForce {
 
     switch (p.phase) {
       case 'countdown': if (p.timer <= 0) this.respond(); break;
-      case 'responding': if (this.cars.some((c) => c.active && c.arrived && !this.queue.some((q) => q.car === c))) { this.setPhase('searching', 62 + p.wanted * 9); this.points = []; } break;
+      case 'responding': if (this.cars.some((c) => c.active && c.arrived && !this.queue.some((q) => q.car === c))) { this.setPhase('searching', 62 + p.wanted * 9); this.sweeps = []; } break;
       case 'searching':
         this.unload(dt);
         this.blockIn -= dt;
@@ -188,7 +192,7 @@ export class PoliceForce {
       if (!c.active || !c.arrived || this.blockCars.includes(c) || this.queue.some((q) => q.car === c)) continue;
       const t = (this.deployT.get(c) ?? 0) + dt; const before = t - dt; this.deployT.set(c, t);
       if (before < 0.5 && t >= 0.5) { c.doorsOpen = true; c.siren = false; this.sim.ctx.audio.play('car_door', { x: c.x, z: c.z, level: 0, volume: 0.8 }); }
-      if (before < 1.1 && t >= 1.1) for (const s of [1, -1]) this.officer().deploy(c, s, this.state.houseId);
+      if (before < 1.1 && t >= 1.1) for (const s of [1, -1]) { const o = this.officer(); o.deploy(c, s, this.state.houseId); o.beat = this.officers.filter((q) => q.present && !q.posted).length - 1; }
     }
   }
   private closeGate() {
@@ -228,24 +232,30 @@ export class PoliceForce {
 
   // ------------------------------------------------------------ search pattern
 
-  /** Next place for an officer: spread over the yard, the sidewalks, the rooms and likely hiding places. */
+  /** Next place on this officer's own sweep; a finished one goes and helps from the far end of the longest left. */
   nextPoint(o: Officer): SearchPoint {
-    if (!this.points.length) this.points = this.buildPoints();
-    let best = 0, bs = Infinity;
-    this.points.forEach((p, i) => { const s = dist(p.spot, o) + (p.spot.level === o.level ? 0 : 9) + Math.random() * 7 + 6 * Math.max(0, 1 - Math.min(...this.officers.filter((q) => q !== o && q.present).map((q) => dist(q, p.spot)), 9) / 6); if (s < bs) { bs = s; best = i; } });
-    return this.points.splice(best, 1)[0] ?? { spot: o.doorSpot(), hide: null };
+    if (!this.sweeps.some((s) => s.length)) this.sweeps = this.buildSweeps();
+    const own = this.sweeps[o.beat % this.sweeps.length];
+    const p = own.length ? own.shift() : [...this.sweeps].sort((a, b) => b.length - a.length)[0].pop();
+    return p ?? { spot: o.doorSpot(), hide: null };
   }
-  private buildPoints(): SearchPoint[] {
-    const { world } = this.sim.ctx, h = this.sim.house(this.state.houseId!), f = h.footprint, l = h.lot, out: SearchPoint[] = [];
-    const add = (x: number, z: number, level: 0 | 1 = 0) => { const s = world.nearestWalkable(x, z, level, 2); if (s) out.push({ spot: s, hide: null }); };
-    const mx = (f.x0 + f.x1) / 2, mz = (f.z0 + f.z1) / 2, m = 2;
-    for (const [x, z] of [[f.x0 - m, f.z0 - m], [mx, f.z0 - m], [f.x1 + m, f.z0 - m], [f.x1 + m, mz], [f.x1 + m, f.z1 + m], [mx, f.z1 + m], [f.x0 - m, f.z1 + m], [f.x0 - m, mz], [l.x0 + 1.6, l.z0 + 1.6], [l.x1 - 1.6, l.z0 + 1.6], [l.x1 - 1.6, l.z1 - 1.6], [l.x0 + 1.6, l.z1 - 1.6]]) add(x, z);
-    const side = h.id === 'h106' ? 0 : Math.sign(h.center.z);
-    for (const dx of [-24, -12, 0, 12, 24]) if (side) { add(h.center.x + dx, side * 6.4); if (Math.random() < 0.5) add(h.center.x + dx, -side * 6.4); } else add(-56 + Math.cos(dx) * 15.4, Math.sin(dx) * 15.4);
-    for (const r of h.rooms) if (r.kind !== 'vault' && r.kind !== 'balcony') add((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, r.level);
-    const near = this.state.lastKnown;
-    for (const q of h.furniture) if (q.spec.hide && Math.random() < (near && dist(near, q) < 8 ? 0.45 : 0.16)) { const s = this.sim.besideFurniture(q); if (s) out.push({ spot: s, hide: q }); }
-    return out.filter((p) => world.walkable(p.spot.x, p.spot.z, p.spot.level));
+  private buildSweeps(): SearchPoint[][] {
+    const { world } = this.sim.ctx, h = this.sim.house(this.state.houseId!), f = h.footprint, l = h.lot, near = this.state.lastKnown;
+    const at = (x: number, z: number, level: 0 | 1 = 0): SearchPoint[] => { const s = world.nearestWalkable(x, z, level, 2); return s && world.walkable(s.x, s.z, s.level) ? [{ spot: s, hide: null }] : []; };
+    // Hiding places are opened as their room or corner comes up, mostly those near the last sighting.
+    const hides = h.furniture.filter((q) => q.spec.hide && Math.random() < (near && dist(near, q) < 8 ? 0.45 : 0.16)).flatMap((q) => { const s = this.sim.besideFurniture(q); return s && world.walkable(s.x, s.z, s.level) ? [{ spot: s, hide: q }] : []; });
+    const side = h.id === 'h106' ? 0 : Math.sign(h.center.z), door = { x: h.center.x, z: side ? f[side < 0 ? 'z1' : 'z0'] : h.center.z };
+    const rooms = (level: 0 | 1) => {
+      const left = h.rooms.filter((r) => r.level === level && r.kind !== 'vault' && r.kind !== 'balcony').map((r) => ({ id: r.id, x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 })), out: SearchPoint[] = [];
+      let from: { x: number; z: number } = door;
+      while (left.length) { left.sort((a, b) => dist(a, from) - dist(b, from)); const r = left.shift()!; from = r; out.push(...at(r.x, r.z, level), ...hides.filter((q) => q.hide.roomId === r.id)); }
+      return out;
+    };
+    const mx = (f.x0 + f.x1) / 2, mz = (f.z0 + f.z1) / 2, m = 2, turn = (p: SearchPoint) => Math.atan2(p.spot.x - mx, p.spot.z - mz);
+    const yard = [[f.x0 - m, f.z0 - m], [mx, f.z0 - m], [f.x1 + m, f.z0 - m], [f.x1 + m, mz], [f.x1 + m, f.z1 + m], [mx, f.z1 + m], [f.x0 - m, f.z1 + m], [f.x0 - m, mz], [l.x0 + 1.6, l.z0 + 1.6], [l.x1 - 1.6, l.z0 + 1.6], [l.x1 - 1.6, l.z1 - 1.6], [l.x0 + 1.6, l.z1 - 1.6]].flatMap(([x, z]) => at(x, z)).concat(hides.filter((q) => !q.hide.roomId)).sort((a, b) => turn(a) - turn(b));
+    const walks = [-24, -12, 0, 12, 24].flatMap((dx) => (side ? at(h.center.x + dx, side * 6.4) : at(-56 + Math.cos(dx) * 15.4, Math.sin(dx) * 15.4)));
+    if (side) walks.push(...[24, 0, -24].flatMap((dx) => at(h.center.x + dx, -side * 6.4)));
+    return h.stories > 1 ? [rooms(0), yard, rooms(1), walks] : [rooms(0), yard, walks];
   }
 
   // ------------------------------------------------------------ frame

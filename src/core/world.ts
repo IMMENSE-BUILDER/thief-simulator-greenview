@@ -15,6 +15,8 @@ export interface Box extends Rect {
 export interface PathPoint { x: number; z: number; level: Level }
 export interface Path { points: PathPoint[]; doors: Opening[]; length: number }
 
+/** Treads in every staircase. */
+export const STEPS = 16;
 const CELL = 0.4, HASH = 2, NPC_R = 0.24;
 const inRect = (r: Rect, x: number, z: number, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
 
@@ -138,6 +140,11 @@ export class WorldModel {
     }
     return null;
   }
+  /** Surface under a foot near a stair: the tread itself rather than the smooth slope bodies follow. */
+  tread = (x: number, z: number, y: number): number => {
+    const s = this.stairT(x, z);
+    return s ? Math.min(STEPS, Math.floor(s.t * STEPS) + 1) * (STORY_H / STEPS) : y > STORY_H / 2 ? STORY_H : 0;
+  };
   groundY(x: number, z: number, level: Level): number {
     if (level === 1) return STORY_H;
     const s = this.stairT(x, z);

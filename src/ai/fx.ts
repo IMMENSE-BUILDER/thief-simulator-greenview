@@ -53,11 +53,17 @@ void main() { float a = vLane < 1.0 ? vLane * vLane * 0.35 : vLane < 2.0 ? 0.95 
       m.renderOrder = 6; m.visible = false; view.add(m, 0, null);
       this.rings.push({ mesh: m, t: 1, life: 1, radius: 1, origin: null as never, stop: new Float32Array(ARC), next: 0, clip: false });
     }
-    this.atlas = paint(640, 128, (g) => {
+    this.atlas = paint(1280, 128, (g) => {
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
       g.font = `700 92px ${FONT}`; g.fillText('?', 64, 68); g.fillText('!', 320, 68); g.font = `700 44px ${FONT}`; g.fillText('z', 555, 82); g.font = `700 58px ${FONT}`; g.fillText('Z', 588, 56);
       g.lineWidth = 11; g.beginPath(); g.arc(184, 56, 22, 0, 7); g.moveTo(201, 73); g.lineTo(222, 94); g.stroke();
       g.save(); g.translate(448, 64); g.rotate(-0.6); g.lineWidth = 13; g.beginPath(); g.arc(0, 26, 40, Math.PI * 1.22, Math.PI * 1.78); g.stroke(); g.beginPath(); g.roundRect(-42, -7, 22, 26, 6); g.roundRect(20, -7, 22, 26, 6); g.fill(); g.restore();
+      const icon = (i: number, draw: () => void) => { g.save(); g.translate(64 + i * 128, 64); g.lineWidth = 11; g.beginPath(); draw(); g.restore(); };
+      icon(5, () => { g.lineWidth = 14; g.moveTo(-28, 2); g.lineTo(-8, 24); g.lineTo(30, -22); g.stroke(); });
+      icon(6, () => { g.roundRect(-20, -14, 40, 50, 7); g.fill(); g.moveTo(-12, -14); g.lineTo(-12, -40); g.stroke(); g.globalCompositeOperation = 'destination-out'; g.fillRect(-11, -5, 22, 11); });
+      icon(7, () => { g.arc(0, -8, 25, Math.PI, Math.PI * 2.1); g.quadraticCurveTo(22, 12, 8, 20); g.quadraticCurveTo(6, 40, -12, 36); g.stroke(); g.beginPath(); g.lineWidth = 8; g.arc(0, -8, 10, Math.PI, Math.PI * 2.4); g.stroke(); });
+      icon(8, () => { g.moveTo(-38, 0); g.quadraticCurveTo(0, -38, 38, 0); g.quadraticCurveTo(0, 38, -38, 0); g.stroke(); g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill(); });
+      icon(9, () => { g.roundRect(-36, -32, 72, 48, 14); g.moveTo(-14, 14); g.lineTo(-20, 36); g.lineTo(6, 14); g.fill(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); for (const x of [-18, 0, 18]) { g.moveTo(x + 5, -8); g.arc(x, -8, 5.5, 0, 7); } g.fill(); });
     });
     this.atlas.colorSpace = THREE.NoColorSpace;
     // Two real torch beams follow whoever carries a light closest to the player; the rest show only their haze.
@@ -107,7 +113,7 @@ void main() { float a = vLane < 1.0 ? vLane * vLane * 0.35 : vLane < 2.0 ? 0.95 
         fragmentShader: `uniform sampler2D uMap; uniform float uIcon, uFill, uAlpha; uniform vec3 uColor; varying vec2 vUv;
 void main() { vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(-p.x, -p.y) / 6.2831853 + 0.5, w = fwidth(r) * 1.2;
   float disc = 1.0 - smoothstep(0.76 - w, 0.76, r), ring = smoothstep(0.8 - w, 0.8, r) * (1.0 - smoothstep(0.97 - w, 0.97, r)), on = step(a, uFill);
-  float icon = uIcon < 0.0 ? 0.0 : texture2D(uMap, vec2((uIcon + clamp(p.x * 0.72 + 0.5, 0.0, 1.0)) / 5.0, clamp(p.y * 0.72 + 0.5, 0.0, 1.0))).a * disc;
+  float icon = uIcon < 0.0 ? 0.0 : texture2D(uMap, vec2((uIcon + clamp(p.x * 0.72 + 0.5, 0.0, 1.0)) / 10.0, clamp(p.y * 0.72 + 0.5, 0.0, 1.0))).a * disc;
   vec3 c = mix(vec3(0.035, 0.05, 0.07), uColor, max(icon, ring * max(on, 0.0)));
   gl_FragColor = vec4(c, uAlpha * max(max(disc * 0.8, ring * mix(0.45, 1.0, on)), icon));
   #include <colorspace_fragment>
@@ -117,11 +123,11 @@ void main() { vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(-p.x, -p.y
     return m;
   }
   private drawBadge(n: Npc, dt: number) {
-    const meter = n.detect > 0.04, icon = n.calling > 0 ? 3 : n.state === 'alert' ? 2 : n.state === 'search' ? 1 : n.state === 'suspicious' ? 0 : n.asleep ? 4 : meter ? 0 : -1, show = icon >= 0 && dist(n, this.sim.player) < 40;
+    const meter = n.detect > 0.04, icon = n.calling > 0 ? 3 : n.remarkIcon >= 0 && n.state !== 'alert' ? n.remarkIcon : n.state === 'alert' ? 2 : n.state === 'search' ? 1 : n.state === 'suspicious' ? 0 : n.asleep ? 4 : meter ? 0 : -1, show = icon >= 0 && dist(n, this.sim.player) < 40;
     if (!show && !this.badges.get(n)?.visible) return;
     const m = this.badge(n), u = m.material.uniforms;
     u.uAlpha.value += ((show ? (n.asleep ? 0.6 : 1) : 0) - u.uAlpha.value) * (1 - Math.exp(-dt * 12)); m.visible = u.uAlpha.value > 0.02;
-    if (icon >= 0 && u.uIcon.value !== icon) { u.uIcon.value = icon; if (icon < 4) u.uPop.value = 1.5; }
+    if (icon >= 0 && u.uIcon.value !== icon) { u.uIcon.value = icon; if (icon !== 4) u.uPop.value = 1.5; }
     u.uPop.value += (1 - u.uPop.value) * (1 - Math.exp(-dt * 9)); u.uFill.value = n.calling > 0 ? n.calling : n.state === 'alert' ? 1 : n.detect;
     const c = u.uColor.value as THREE.Color; if (n.asleep) c.setRGB(0.62, 0.74, 0.9); else if (n.calling > 0) c.setRGB(1, 0.32, 0.22); else c.copy(n.state === 'routine' && meter ? COLOR.suspicious : COLOR[n.state]);
     m.position.y = n.kind === 'dog' ? 1.35 : n.seatedHeight + 2.12;

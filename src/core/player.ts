@@ -60,6 +60,7 @@ export function createPlayer(ctx: GameContext): System & { character: Character 
     const pose: Pose = climbing ? 'climb' : p.busy ? (p.crouch ? 'crouch' : 'pick') : heavy ? 'carry' : p.crouch ? (p.speed > 0.2 ? 'crouchwalk' : 'crouch') : p.sprint && p.speed > 1 ? 'run' : p.speed > 0.2 ? 'walk' : p.flashlight ? 'aim_light' : 'idle';
     if (!p.busy || climbing) character.setPose(pose, p.speed);
     character.setTorch?.(p.flashlight && !p.hiddenIn);
+    character.setGround?.(p.level === 0 && !p.busy && world.stairT(p.x + Math.sin(p.yaw) * 0.4, p.z + Math.cos(p.yaw) * 0.4) || (p.y > 0.02 && p.y < 2.98) ? world.tread : null);
     character.group.position.set(p.x, p.y, p.z);
     character.group.rotation.y = p.yaw;
     character.update(dt);
