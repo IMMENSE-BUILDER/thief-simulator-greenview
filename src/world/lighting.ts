@@ -48,6 +48,7 @@ export class LightRig {
   private neighbours = new Map<string, { room: string; open: () => boolean }[]>();
   private c = new THREE.Color();
   private lampSlots: { light: LightSource; slot: number; pool: number }[] = [];
+  private odd = false; private mapped: LightSource | null = null;
   realLights = POOL + 1;
 
   constructor(scene: THREE.Scene, private lights: Lights, private houses: House[], private table: RoomTable, private slots: Slots, private u: WorldUniforms) {
@@ -97,6 +98,7 @@ export class LightRig {
       this.hero.intensity = hw * hl.intensity * (isRoom ? 7.5 : 11); this.hero.distance = isRoom ? 14 : 16;
       u.uHero.value.set(isRoom ? table.of(hl.roomId) : -1, hw);
     } else { this.hero.intensity = 0; u.uHero.value.set(-1, 0); }
-    this.hero.shadow.autoUpdate = this.hero.intensity > 0;
+    // A lamp stands still, so its map is redrawn on the frames between the moon's; a new lamp gets one at once.
+    const s = this.hero.shadow; this.odd = !this.odd; s.autoUpdate = false; if (this.hero.intensity > 0 && (!this.odd || hl !== this.mapped)) { s.needsUpdate = true; this.mapped = hl; }
   }
 }

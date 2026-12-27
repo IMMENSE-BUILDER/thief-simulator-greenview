@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BreakerDef, CctvDef, CctvView, HouseId, LaserDef, LightSource } from '../core/types';
-import { BODY_MATERIAL, SkinBuilder } from '../characters/mesh';
+import { PROP_MATERIAL, SkinBuilder } from '../characters/mesh';
 import { FONT, paint } from './canvas';
 import type { Guard } from './guard';
 import { angleDiff } from './perception';
@@ -65,7 +65,7 @@ class Camera implements CctvView {
   yaw: number;
   constructor(private sim: Sim, readonly def: CctvDef) {
     this.yaw = def.yaw; this.floorY = def.y - def.level * 3;
-    const g = cameraGeometry(), mount = new THREE.Mesh(g.mount, BODY_MATERIAL), head = new THREE.Mesh(g.head, BODY_MATERIAL), led = new THREE.Mesh(g.led, this.led);
+    const g = cameraGeometry(), mount = new THREE.Mesh(g.mount, PROP_MATERIAL), head = new THREE.Mesh(g.head, PROP_MATERIAL), led = new THREE.Mesh(g.led, this.led);
     head.castShadow = true; mount.rotation.y = def.yaw; this.head.add(head, led); this.head.rotation.order = 'YXZ';
     const geo = new THREE.BufferGeometry(), n = RAYS + 1, idx: number[] = [], fan = new Float32Array((n * 2 + 1) * 2);
     // vertex 0..RAYS apex copies, then the ground arc, then the foot of the camera
@@ -145,9 +145,9 @@ class Laser {
   constructor(private sim: Sim, readonly def: LaserDef, private phase: number) {
     const len = Math.hypot(def.x1 - def.x0, def.z1 - def.z0), yaw = Math.atan2(def.x1 - def.x0, def.z1 - def.z0), b = new SkinBuilder(), n = new SkinBuilder();
     for (const s of [-1, 1]) { b.box(0, 0.88, (s * len) / 2, 0.07, 1.76, 0.05, { color: 0x24282d, rough: 0.35, metal: 0.7 }, 0); b.box(0, 0.02, (s * len) / 2, 0.16, 0.04, 0.14, { color: 0x1a1d21, rough: 0.4 }, 0); n.box(0, 0, (s * (len - 0.05)) / 2, 0.11, 0.09, 0.08, { color: 0x50575f, rough: 0.3, metal: 0.8 }, 0); }
-    const rails = new THREE.Mesh(b.build(len, 0.9), BODY_MATERIAL);
+    const rails = new THREE.Mesh(b.build(len, 0.9), PROP_MATERIAL);
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len - 0.1, 10, 1, true).rotateX(Math.PI / 2), beamMaterial); this.beam.renderOrder = 5;
-    this.bar.add(new THREE.Mesh(n.build(len, 0), BODY_MATERIAL), this.beam);
+    this.bar.add(new THREE.Mesh(n.build(len, 0), PROP_MATERIAL), this.beam);
     this.group.add(rails, this.bar); this.group.position.set((def.x0 + def.x1) / 2, def.level * 3, (def.z0 + def.z1) / 2); this.group.rotation.y = yaw;
     sim.ctx.view.add(this.group, def.level, def.houseId);
   }

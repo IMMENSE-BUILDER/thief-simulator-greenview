@@ -71,6 +71,14 @@ export class PoliceForce {
   private readonly glow = new THREE.PointLight(0xff2030, 0, 24, 1.6);
 
   constructor(private sim: Sim) { this.glow.position.set(0, -20, 0); sim.ctx.scene.add(this.glow); }
+  /** Build the first response at load, so its meshes and shaders do not arrive in the middle of a chase. */
+  prepare() {
+    while (this.cars.length < 2) { const c = this.car(); c.active = true; }
+    for (const c of this.cars) c.retire();
+    while (this.officers.length < 4) this.recruit();
+    this.buildBarriers();
+    for (const b of this.barriers) b.group.visible = false;
+  }
   private get state() { return this.sim.ctx.state.police; }
   get active() { return this.state.phase !== 'none'; }
 
@@ -118,9 +126,13 @@ export class PoliceForce {
     if (!c) { c = new Cruiser(); this.cars.push(c); this.sim.ctx.view.add(c.group, 0, null); }
     return c;
   }
+  private buildBarriers() {
+    if (this.barriers.length) return;
+    for (const z of [-3.1, 0, 3.1]) { const b = barricade(); b.group.position.set(STREET.gateX - 8.6, 0, z); this.barriers.push(b); this.sim.ctx.view.add(b.group, 0, null); }
+  }
+  private recruit(): Officer { const o = new Officer(this.sim, this, this.officers.length); this.officers.push(o); return o; }
   private officer(): Officer {
-    let o = this.officers.find((k) => !k.present && !this.sim.npcs.includes(k));
-    if (!o) { o = new Officer(this.sim, this, this.officers.length); this.officers.push(o); }
+    const o = this.officers.find((k) => !k.present && !this.sim.npcs.includes(k)) ?? this.recruit();
     this.sim.npcs.push(o); this.sim.ctx.view.add(o.rig.group, 0, null);
     return o;
   }
@@ -200,7 +212,7 @@ export class PoliceForce {
   private sealGate() {
     const x = STREET.gateX - 4;
     this.blockCars.forEach((c, i) => { c.siren = false; c.doorsOpen = true; const s = i ? 1 : -1; this.officer().post(c, i ? 1 : -1, { x: x - 3.2, z: s * 1.7, level: 0 }); });
-    if (!this.barriers.length) for (const z of [-3.1, 0, 3.1]) { const b = barricade(); b.group.position.set(x - 4.6, 0, z); this.barriers.push(b); this.sim.ctx.view.add(b.group, 0, null); }
+    this.buildBarriers();
     for (const b of this.barriers) b.group.visible = true;
     this.state.roadblock = true;
     this.sim.ctx.bus.emit('toast', { text: 'Police have sealed the neighborhood gate', tone: 'bad' });

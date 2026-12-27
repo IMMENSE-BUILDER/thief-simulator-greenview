@@ -169,4 +169,8 @@ totalEmissiveRadiance += vec3(0.42, 0.55, 0.75) * pow(1.0 - saturate(dot(normal,
 };
 /** A faint cool rim keeps dark clothing readable against dark lawns; the thief gets a little more of it. */
 export const BODY_MATERIAL = makeMaterial(0.05);
+/** The same surface for unskinned things. Sharing one material between both makes the renderer look its program up again at every switch. */
+export const PROP_MATERIAL = makeMaterial(0.05);
+/** Likewise for the shadow pass. */
+export const SKIN_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 export const THIEF_MATERIAL = makeMaterial(0.16);

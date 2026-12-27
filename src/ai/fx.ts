@@ -99,6 +99,8 @@ void main() { float a = vLane < 1.0 ? vLane * vLane * 0.35 : vLane < 2.0 ? 0.95 
     r.mesh.material.uniforms.uAlpha.value = (1 - r.t) ** 1.3 * (0.35 + Math.min(0.6, r.radius * 0.05));
   }
 
+  /** Build the badges at load instead of when somebody first notices something. */
+  prepare(npcs: readonly Npc[]) { for (const n of npcs) this.badge(n); }
   private badge(n: Npc) {
     let m = this.badges.get(n);
     if (!m) {

@@ -111,6 +111,7 @@ export function createView(ctx: GameContext): ViewService & System & { render():
     get azimuth() { return rig.azimuth; },
     rotate(d) { rig.rotate(d); }, setLookAhead(o) { rig.setLookAhead(o); }, shake(a) { rig.shake(a); },
     pick(x, y) { return rig.pick(x, y, W, H, state.player.level); }, project(x, y, z) { return rig.project(x, y, z, W, H); },
+    warm: () => post.warm(scene, rig.camera),
     setBackdrop(b) { backdrop = b; resize(); },
     add(obj, level, houseId) { const old = dynamics.get(obj); if (old) { old.level = level; old.houseId = houseId; old.wall = null; return; } const holder = new THREE.Group(); holder.add(obj); scene.add(holder); dynamics.set(obj, { holder, level, houseId, wall: null }); },
     setLevel(obj, level, houseId) { const d = dynamics.get(obj); if (d && (d.level !== level || d.houseId !== houseId)) { d.level = level; d.houseId = houseId; d.wall = null; } },

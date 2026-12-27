@@ -445,6 +445,8 @@ export interface ViewService {
   /** House and level currently cut away, for effects that need to match. */
   readonly cut: { houseId: HouseId | null; level: Level };
   shake(amount: number): void;
+  /** Compile every shader and upload every mesh and texture of the street, so nothing hitches the first time it is seen. */
+  warm(): Promise<void>;
   /** Render another scene instead of the street (title and hideout backdrops); null returns to the game. */
   setBackdrop(b: { scene: THREE.Scene; camera: THREE.Camera } | null): void;
 }
