@@ -171,7 +171,7 @@ export function createEconomy(ctx: GameContext): Economy {
         // Decided here alone: a house is complete once its score items and enough of the rest have reached the hideout.
         const st = s.houses[h.id], before = doneBefore.has(h.id);
         st.completed = before || houseDone(h, st.secured);
-        if (st.completed && !before) sum.completed.push(h.id);
+        if (st.completed && !before) { sum.completed.push(h.id); if (s.target === h.id) s.target = null; }
       }
       if (s.houses.h106.completed && !s.ending) endingDue = true;
       s.stats.heists = heistsBefore + (items.length ? 1 : 0);

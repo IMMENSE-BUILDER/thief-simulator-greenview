@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { GameContext } from '../src/core/context';
+import { EventBus } from '../src/core/events';
+import { freshState } from '../src/core/state';
+import type { HouseId } from '../src/core/types';
+import { WorldModel } from '../src/core/world';
+import { HOUSES, houseById } from '../src/data/compile';
+import { createEconomy } from '../src/economy';
+import { guide, objective, targetHouse } from '../src/ui/logic';
+
+Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {}, removeItem() {} } });
+const ORDER: HouseId[] = ['h101', 'h102', 'h103', 'h104', 'h105', 'h106'];
+
+function setup() {
+  const state = freshState(), world = new WorldModel(HOUSES);
+  const pack = { slots: 0, maxSlots: 8, weight: 0, maxWeight: 12 };
+  const ctx = { state, bus: new EventBus(), world, houses: HOUSES, audio: { play() {} }, ai: { reset() {} }, heist: { reset() {}, pack, trunkCapacity: () => 6 } } as unknown as GameContext;
+  const eco = createEconomy(ctx); eco.newGame();
+  const street = () => { state.mode = 'playing'; state.player.x = 80; state.player.z = 0; state.player.vehicle = null; };
+  const empty = (id: HouseId) => {
+    for (const l of houseById[id].loot) { l.taken = true; state.houses[id].lootTaken.push(l.id); state.backpack.push({ uid: l.id, item: l.item, lootId: l.id, houseId: id }); }
+    eco.enterHideout(false); street();
+  };
+  street();
+  return { ctx, state, pack, empty };
+}
+
+describe('guidance', () => {
+  it('leads from 101 to 106 in order, with a text and a direction for each house', () => {
+    const { ctx, state, empty } = setup();
+    for (const id of ORDER) {
+      expect(targetHouse(state)).toBe(id);
+      expect(objective(ctx).text).toContain(houseById[id].number);
+      expect(guide(ctx)?.label).toContain(houseById[id].number);
+      empty(id);
+      expect(state.houses[id].completed, id).toBe(true);
+    }
+    expect(targetHouse(state)).toBeNull();
+  });
+  it('moves on from a marked house once it is completed', () => {
+    const { state, empty } = setup();
+    state.target = 'h101'; empty('h101');
+    expect(targetHouse(state)).toBe('h102');
+  });
+  it('sends a full load to the van, then to the gate', () => {
+    const { ctx, state, pack } = setup();
+    pack.slots = 8;
+    expect(objective(ctx).text).toContain('east gate');
+    expect(guide(ctx)?.label).toBe('Van');
+    state.player.vehicle = 'van';
+    expect(guide(ctx)?.label).toBe('Exit gate');
+  });
+});
