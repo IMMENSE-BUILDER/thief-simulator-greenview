@@ -101,6 +101,12 @@ function focusHouse(ctx: GoalCtx, lot: HouseId | null): HouseId | null {
 }
 /** Every accepted contract has its goods, and some of them are in hand rather than already stashed. */
 const delivering = (s: GameState) => { const list = activeContracts(s); return !s.target && list.every((c) => nextWant(c, s) === null) && list.some((c) => !matchContract(c, s.stash).ready); };
+/** At the van with loot, and neither a contract nor another marked house still calls for work. */
+function headingHome(ctx: GoalCtx): boolean {
+  const s = ctx.state, p = s.player, v = s.vehicles.van, haul = inHand(s);
+  if (!haul.length || (s.target && !haul.some((i) => i.houseId === s.target)) || activeContracts(s).some((c) => nextWant(c, s) !== null)) return false;
+  return p.vehicle === 'van' || (!p.vehicle && Math.hypot(p.x - v.x, p.z - v.z) < 6);
+}
 export function objective(ctx: GoalCtx): Objective {
   const s = ctx.state, p = s.player, pol = s.police, say = (text: string, tone: Objective['tone'] = 'normal') => ({ text, tone });
   if (pol.phase === 'countdown') return say('Get out before the police arrive', 'danger');
@@ -110,6 +116,7 @@ export function objective(ctx: GoalCtx): Objective {
   const under = ctx.world.lotAt(p.x, p.z)?.id ?? null, list = activeContracts(s), id = focusHouse(ctx, under), lot = under !== null && under === id, away = inHand(s).length > 0;
   if (loaded(ctx)) return say('Full load. Drive out through the east gate');
   if (delivering(s)) return say('Drive out through the east gate to deliver');
+  if (headingHome(ctx)) return say(p.vehicle ? 'Drive home through the east gate' : 'Get in the van and drive home through the east gate');
   if (id) {
     const h = houseById[id], st = s.houses[id];
     for (const c of list) if (c.houseId === id) { const w = nextWant(c, s); if (w) return say(w === 'sports_car' ? 'Find the keys and take the Rossa GT' : `Steal the ${ITEMS[w].name} from ${h.number}`); }
@@ -132,7 +139,7 @@ export function guide(ctx: GoalCtx): Guide | null {
   if (s.carry) return van('Van', 'warn', true);
   if (loaded(ctx)) return p.vehicle ? gate : van('Van', 'normal');
   const lot = ctx.world.lotAt(p.x, p.z)?.id ?? null, id = focusHouse(ctx, lot);
-  if (delivering(s)) return p.vehicle ? gate : van('Van', 'normal');
+  if (delivering(s) || headingHome(ctx)) return p.vehicle ? gate : van('Van', 'normal');
   if (!id || lot === id) return null;
   const h = houseById[id], l = h.lot;
   return { x: Math.max(l.x0 + 1, Math.min(l.x1 - 1, h.center.x)), z: Math.max(l.z0, Math.min(l.z1, 0)), y: 0.4, label: `${h.number} ${h.name}`, tone: 'normal' };

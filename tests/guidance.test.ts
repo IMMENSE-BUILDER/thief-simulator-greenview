@@ -72,6 +72,7 @@ describe('guidance', () => {
     state.stash = goods.map((i) => ({ ...i, run }));
     state.backpack = [{ uid: 'x', item: 'watch_vintage', lootId: null, houseId: 'h101' }];
     expect(objective(ctx).text).not.toContain('to deliver');
+    state.player.x = state.vehicles.van.x - 20;
     expect(guide(ctx)?.label).toContain('101');
   });
   it('sends a full load to the van, then to the gate', () => {
@@ -90,5 +91,24 @@ describe('run summary', () => {
     expect(hotText([])).not.toContain('hot');
     expect(hotText([cash])).not.toContain('hot');
     expect(hotText([cash, { ...cash, uid: 'b', item: 'laptop' }])).toContain('hot');
+  });
+  it('sends a thief with loot at the van home, unless another marked house or a contract still needs work', () => {
+    const { ctx, state } = setup(), v = state.vehicles.van, p = state.player;
+    p.x = v.x + 1.5; p.z = v.z;
+    expect(objective(ctx).text).toContain('101');
+    state.backpack = [{ uid: 'x', item: 'watch_vintage', lootId: null, houseId: 'h101' }];
+    expect(objective(ctx).text).toContain('Get in the van');
+    expect(guide(ctx)?.label).toBe('Van');
+    p.vehicle = 'van';
+    expect(objective(ctx).text).toBe('Drive home through the east gate');
+    expect(guide(ctx)?.label).toBe('Exit gate');
+    state.target = 'h101';
+    expect(guide(ctx)?.label).toBe('Exit gate');
+    state.target = 'h103';
+    expect(guide(ctx)?.label).toContain('103');
+    state.target = null; state.contractsActive = ['nightshift'];
+    expect(guide(ctx)?.label).toContain('102');
+    state.contractsActive = []; p.vehicle = null; p.x = v.x + 20;
+    expect(objective(ctx).text).toContain('101');
   });
 });

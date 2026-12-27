@@ -85,7 +85,7 @@ function beams(x: number, y: number, z: number): THREE.Mesh {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uPower: { value: 0 } },
     vertexShader: 'varying float vT; varying float vF; void main(){ vT = uv.y; vec3 n = normalize(normalMatrix * normal); vF = abs(n.z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float uPower; varying float vT; varying float vF; void main(){ float a = pow(1.0 - vT, 2.2) * smoothstep(0.0, 0.03, vT) * vF * vF * 0.24 * uPower; gl_FragColor = vec4(vec3(1.0, 0.92, 0.76) * a, 1.0); }',
+    fragmentShader: 'uniform float uPower; varying float vT; varying float vF; void main(){ float a = pow(max(0.0, 1.0 - vT), 2.2) * smoothstep(0.0, 0.03, vT) * vF * vF * 0.24 * uPower; gl_FragColor = vec4(vec3(1.0, 0.92, 0.76) * a, 1.0); }',
   });
   const o = new THREE.Mesh(g, m); o.renderOrder = 5; o.visible = false;
   return o;
