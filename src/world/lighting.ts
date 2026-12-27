@@ -38,7 +38,7 @@ const GAIN: Record<LightSource['kind'], number> = { room: 1, street: 7.5, porch:
 export class LightRig {
   readonly hero = new THREE.SpotLight(0xffffff, 0, 18, 1.1, 0.7, 1);
   private pool: THREE.PointLight[] = [];
-  private near = new THREE.PointLight(0x9db8e6, 0, 7, POOL_DECAY);
+  private near = new THREE.PointLight(0xa9c0e8, 0, 9, POOL_DECAY);
   private ext = new SlotPicker<LightSource>(EXT_LIGHTS);
   private dyn = new SlotPicker<LightSource>(POOL, 7);
   private heroPick = new SlotPicker<LightSource>(1, 9);
@@ -75,10 +75,12 @@ export class LightRig {
     this.outdoor.length = 0; for (const l of lights.all) if (l.kind !== 'room') this.outdoor.push(l);
     this.ext.update(this.outdoor, (l) => { const d = Math.hypot(l.x - fx, l.z - fz); return lights.lit(l) && d < reach + l.radius ? d : Infinity; }, dt);
     const heroLight = this.heroPick.items[0], heroOn = this.heroPick.weight[0];
+    // Daylight drowns lamps out; adding them at full strength would paint yellow pools at noon.
+    const lampShare = 0.08 + 0.92 * night;
     for (let i = 0; i < EXT_LIGHTS; i++) {
       const l = this.ext.items[i], w = this.ext.weight[i], c = u.uExtCol.value[i];
       if (!l || w <= 0) { c.set(0, 0, 0); u.uExtPos.value[i].w = 0.001; continue; }
-      this.c.set(l.color); const g = GAIN[l.kind] * l.intensity * w * (1 - 0.35 * (l === heroLight ? heroOn : 0)); c.set(this.c.r * g, this.c.g * g, this.c.b * g); u.uExtPos.value[i].set(l.x, l.y, l.z, l.radius * 1.35);
+      this.c.set(l.color); const g = GAIN[l.kind] * l.intensity * w * lampShare * (1 - 0.35 * (l === heroLight ? heroOn : 0)); c.set(this.c.r * g, this.c.g * g, this.c.b * g); u.uExtPos.value[i].set(l.x, l.y, l.z, l.radius * 1.35);
     }
     for (const s of this.lampSlots) { const on = lights.lit(s.light) ? s.light.intensity : 0; this.slots.setGlow(s.slot, on * (0.35 + 0.65 * night)); this.slots.setGlow(s.pool, on * night * (0.3 + 0.7 * (1 - this.ext.weightOf(s.light)))); }
 
@@ -90,17 +92,17 @@ export class LightRig {
     }
     // Real lights only serve things that move: people, loot, vehicles.
     this.dyn.update(lights.all, (l) => { if (!lights.lit(l)) return Infinity; const d = Math.hypot(l.x - player.x, l.z - player.z, (l.level - player.level) * 5); if (d > reach + l.radius) return Infinity; return l.kind === 'room' ? (l.houseId === open ? d : Infinity) : player.room ? d + 6 : d; }, dt);
-    this.pool.forEach((p, i) => { const l = this.dyn.items[i]; if (!l || i >= this.points) { p.intensity = 0; return; } p.color.set(l.color); p.position.set(l.x, l.y, l.z); p.distance = l.radius * 1.5; p.intensity = this.dyn.weight[i] * l.intensity * (l.kind === 'room' ? 13 : 26) * (l === heroLight ? 1 - 0.5 * heroOn : 1); });
+    this.pool.forEach((p, i) => { const l = this.dyn.items[i]; if (!l || i >= this.points) { p.intensity = 0; return; } p.color.set(l.color); p.position.set(l.x, l.y, l.z); p.distance = l.radius * 1.5; p.intensity = this.dyn.weight[i] * l.intensity * (l.kind === 'room' ? 13 : 26 * lampShare) * (l === heroLight ? 1 - 0.5 * heroOn : 1); });
     // A faint cool light from the camera side keeps the thief readable in the dark.
-    this.near.position.set(player.x + u.uCamDir.value.x * 1.6 + u.uCamDir.value.y * 0.9, player.y + 2.6, player.z + u.uCamDir.value.y * 1.6 - u.uCamDir.value.x * 0.9); this.near.intensity = player.shown ? 3.2 * night + 0.5 : 0;
+    this.near.position.set(player.x + u.uCamDir.value.x * 1.6 + u.uCamDir.value.y * 0.9, player.y + 2.6, player.z + u.uCamDir.value.y * 1.6 - u.uCamDir.value.x * 0.9); this.near.intensity = player.shown ? 5.5 * night + 0.5 : 0;
 
     const room = player.room, lamp = room ? this.roomLamp.get(room) : undefined;
     this.heroPick.update(lamp ? [lamp] : this.outdoor, (l) => { if (!lights.lit(l) || (l.kind !== 'room' && (room !== null || l.level !== player.level))) return Infinity; if (l.kind === 'room' && l !== lamp) return Infinity; const d = Math.hypot(l.x - player.x, l.z - player.z); return l === lamp || d < l.radius * 1.15 ? d : Infinity; }, dt);
-    const hl = this.heroPick.items[0], hw = this.heroPick.weight[0], isRoom = hl?.kind === 'room';
+    const hl = this.heroPick.items[0], isRoom = hl?.kind === 'room', hw = isRoom || night > 0.15 ? this.heroPick.weight[0] : 0;
     if (hl && hw > 0) {
       const r = isRoom ? this.houses.find((h) => h.id === hl.houseId)!.rooms.find((q) => q.id === hl.roomId)! : null, y = isRoom ? hl.level * 3 + 2.72 : hl.y + 0.1, span = r ? Math.hypot(r.x1 - r.x0, r.z1 - r.z0) / 2 : 6;
       this.hero.color.set(hl.color); this.hero.position.set(hl.x, y, hl.z); this.hero.target.position.set(hl.x + 0.001, y - 3, hl.z); this.hero.target.updateMatrixWorld(); const a = Math.min(1.24, Math.max(0.8, Math.atan(span / 2.2))); if (Math.abs(this.hero.angle - a) > 0.001) this.hero.angle = a;
-      this.hero.intensity = hw * hl.intensity * (isRoom ? 7.5 : 11); this.hero.distance = isRoom ? 14 : 16;
+      this.hero.intensity = hw * hl.intensity * (isRoom ? 7.5 : 11 * lampShare); this.hero.distance = isRoom ? 14 : 16;
       u.uHero.value.set(isRoom && this.hero.visible ? table.of(hl.roomId) : -1, hw);
     } else { this.hero.intensity = 0; u.uHero.value.set(-1, 0); }
     this.hero.shadow.autoUpdate = this.hero.visible && this.hero.intensity > 0; this.heroKey = `${this.hero.position.x.toFixed(2)}/${this.hero.position.y.toFixed(2)}/${this.hero.position.z.toFixed(2)}/${this.hero.angle.toFixed(3)}`;

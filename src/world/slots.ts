@@ -40,15 +40,20 @@ export class Slots {
 
 /** Light arriving in each room, read by the shader so lamps never leak through walls. Row 0 is outdoors. */
 export const MAX_ROOMS = 128;
+const ROOM_FLOATS = 20;
+/** Texels per room: lamp and reach, light and fill, floor rectangle, and two standing lamps with their strength. */
 export class RoomTable {
-  readonly data = new Float32Array(MAX_ROOMS * 8);
-  readonly texture = new THREE.DataTexture(this.data, 2, MAX_ROOMS, THREE.RGBAFormat, THREE.FloatType);
+  readonly data = new Float32Array(MAX_ROOMS * ROOM_FLOATS);
+  readonly texture = new THREE.DataTexture(this.data, 5, MAX_ROOMS, THREE.RGBAFormat, THREE.FloatType);
   private index = new Map<string, number>();
   add(id: string): number { const i = this.index.size + 1; if (i >= MAX_ROOMS) throw new Error('world: room table is full'); this.index.set(id, i); return i; }
   of(id: string | null | undefined): number { return (id && this.index.get(id)) || 0; }
-  setLamp(i: number, x: number, y: number, z: number, radius: number) { this.data.set([x, y, z, radius], i * 8); this.texture.needsUpdate = true; }
+  setLamp(i: number, x: number, y: number, z: number, radius: number) { this.data.set([x, y, z, radius], i * ROOM_FLOATS); this.texture.needsUpdate = true; }
+  setRect(i: number, x0: number, z0: number, x1: number, z1: number) { this.data.set([x0, z0, x1, z1], i * ROOM_FLOATS + 8); this.texture.needsUpdate = true; }
+  /** A table or floor lamp that throws its own small pool of light; a room holds two. */
+  addAccent(i: number, x: number, y: number, z: number, strength: number) { for (const o of [12, 16]) if (i && !this.data[i * ROOM_FLOATS + o + 3]) { this.data.set([x, y, z, strength], i * ROOM_FLOATS + o); this.texture.needsUpdate = true; return; } }
   setLight(i: number, r: number, g: number, b: number, fill: number) {
-    const o = i * 8 + 4, d = this.data;
+    const o = i * ROOM_FLOATS + 4, d = this.data;
     if (Math.abs(d[o] - r) + Math.abs(d[o + 1] - g) + Math.abs(d[o + 2] - b) + Math.abs(d[o + 3] - fill) < 1e-4) return;
     d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = fill; this.texture.needsUpdate = true;
   }

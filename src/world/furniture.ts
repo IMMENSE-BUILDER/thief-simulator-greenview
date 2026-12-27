@@ -213,7 +213,7 @@ function safeDoor(c: Ctx, w: number, h: number, y: number, z: number, t: number)
 
 export const FOLIAGE_TYPES = new Set<FurnitureType>(['tree', 'tree_pine', 'bush', 'hedge']);
 /** Draws a piece at its place; returns its moving parts. Trees, bushes and hedges are drawn by the foliage module. */
-export function buildFurniture(b: Builder, f: Furniture, slots: Slots, newSlot: (pivot?: V3, axis?: 0 | 1 | 2) => number, y0: number): FurnitureParts | null {
+export function buildFurniture(b: Builder, f: Furniture, slots: Slots, newSlot: (pivot?: V3, axis?: 0 | 1 | 2) => number, y0: number, onLamp?: (p: THREE.Vector3, strength: number) => void): FurnitureParts | null {
   const fn = M[f.type];
   if (!fn) return null;
   const out: FurnitureParts = { item: f, parts: [] }, r = rng(Math.round(f.x * 97 + f.z * 31 + f.level * 7) + f.type.length * 13), y = y0 + (f.spec.y ?? 0);
@@ -229,9 +229,9 @@ export function buildFurniture(b: Builder, f: Furniture, slots: Slots, newSlot: 
         const p = s.pivot ? b.toWorld(...s.pivot) : null, slot = newSlot(p ? [p.x, p.y, p.z] : undefined, axis), o0 = b.toWorld(0, 0, 0), o1 = s.offset ? b.toWorld(...s.offset) : null;
         out.parts.push({ slot, angle, offset: o1 ? [o1.x - o0.x, o1.y - o0.y, o1.z - o0.z] : undefined, show: s.show }); b.inSlot(slot, draw);
       },
-      lamp(x, ly, z, k = 1) { b.use('paint', [0x8a9aa3, 0xa8795a, 0xd8d2c4][Math.floor(r() * 3)]).lathe(x, ly, z, [[0, 0], [0.05 * k, 0], [0.075 * k, 0.07 * k], [0.03 * k, 0.17 * k], [0.012 * k, 0.19 * k]], 14); b.use('lamp', 0xffdda8).lathe(x, ly + 0.17 * k, z, [[0.12 * k, 0], [0.07 * k, 0.18 * k]], 18).lathe(x, ly + 0.17 * k, z, [[0.066 * k, 0.18 * k], [0.116 * k, 0]], 18); },
+      lamp(x, ly, z, k = 1) { onLamp?.(b.toWorld(x, ly + 0.3 * k, z), 1); b.use('paint', [0x8a9aa3, 0xa8795a, 0xd8d2c4][Math.floor(r() * 3)]).lathe(x, ly, z, [[0, 0], [0.05 * k, 0], [0.075 * k, 0.07 * k], [0.03 * k, 0.17 * k], [0.012 * k, 0.19 * k]], 14); b.use('lamp', 0xffdda8).lathe(x, ly + 0.17 * k, z, [[0.12 * k, 0], [0.07 * k, 0.18 * k]], 18).lathe(x, ly + 0.17 * k, z, [[0.066 * k, 0.18 * k], [0.116 * k, 0]], 18); },
     };
-    fn(c);
+    fn(c); if (f.type === 'floor_lamp') onLamp?.(b.toWorld(0, f.spec.h - 0.2, 0), 1.7); if (f.type === 'fireplace') onLamp?.(b.toWorld(0, 0.45, 0.45), 1.3);
   });
   b.vary(0);
   return out;

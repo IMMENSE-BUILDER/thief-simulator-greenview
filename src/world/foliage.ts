@@ -42,6 +42,8 @@ function pine(seed: number): Builder {
   crown(b, 'needle', blobs, 0.95, r, 0x25432f, 0x4b7050, [0, 0.6, 0]); return b;
 }
 function shrub(seed: number): Builder { const b = new Builder(), r = rng(seed); b.use('dirt', 0x1c2a16).ball(0, 0.4, 0, 0.42, 0.38, 0.42, 10); crown(b, 'leaf', [{ c: [0, 0.48, 0], r: [0.58, 0.48, 0.58], n: 46 }, { c: [0.2, 0.42, 0.16], r: [0.42, 0.42, 0.42], n: 14 }], 0.42, r, 0x27431f, 0x6f9a4b, [0, 0.35, 0]); return b; }
+/** Sprig of a climbing plant. */
+function vine(): Builder { const b = new Builder(), r = rng(21); crown(b, 'leaf', [{ c: [0, 0.4, 0], r: [0.5, 0.5, 0.3], n: 7 }], 0.85, r, 0x27431f, 0x64894a, [0, 0.35, 0]); return b; }
 /** One metre of clipped hedge, 0.8 deep and 1 high; scaled to fit. */
 function hedgeUnit(seed: number): Builder {
   const b = new Builder(), r = rng(seed); b.use('dirt', 0x1c2a16).box(0, 0, 0, 0.98, 0.72, 0.42);
@@ -64,7 +66,7 @@ export class Foliage {
   constructor(private lib: MaterialLib, private slots: Slots) {
     this.group.name = 'foliage';
     [oak(11), oak(29)].forEach((m, i) => this.models.set(`oak${i}`, m)); [pine(5), pine(17)].forEach((m, i) => this.models.set(`pine${i}`, m)); [shrub(2), shrub(8)].forEach((m, i) => this.models.set(`bush${i}`, m));
-    this.models.set('hedge', hedgeUnit(4)); this.models.set('tuft', tuft()); FLOWERS.forEach((c, i) => this.models.set(`flower${i}`, flower(c)));
+    this.models.set('vine', vine()); this.models.set('hedge', hedgeUnit(4)); this.models.set('tuft', tuft()); FLOWERS.forEach((c, i) => this.models.set(`flower${i}`, flower(c)));
   }
   private put(model: string, i: Partial<Inst> & { x: number; z: number }) { let l = this.lists.get(model); if (!l) this.lists.set(model, (l = [])); l.push({ y: 0, yaw: 0, sx: 1, sy: 1, sz: 1, tint: 0xffffff, slot: 0, ...i }); }
 
@@ -82,7 +84,7 @@ export class Foliage {
   }
   hedge(x: number, z: number, len: number, h: number, yaw: number) { const n = Math.max(1, Math.round(len)), u = len / n; for (let i = 0; i < n; i++) { const o = -len / 2 + (i + 0.5) * u; this.put('hedge', { x: x + Math.cos(yaw) * o, z: z - Math.sin(yaw) * o, yaw: yaw + (i % 2 ? Math.PI : 0), sx: u, sy: h, sz: 1 }); } }
   fence(f: FencePiece) { const mid = (f.a0 + f.a1) / 2; this.hedge(f.axis === 'x' ? mid : f.c, f.axis === 'x' ? f.c : mid, f.a1 - f.a0, f.h, f.axis === 'x' ? 0 : Math.PI / 2); }
-  mounts(m: Mounts) { for (const l of m.climbLeaves) this.put('bush0', { x: l.x, y: l.y - 0.1, z: l.z, yaw: l.x * 40, sx: l.s, sy: l.s, sz: l.s }); for (const f of m.flowers) this.put(`flower${f.c}`, { x: f.x, z: f.z, yaw: f.x * 31, sx: 1.1, sy: 1.1, sz: 1.1 }); m.hedges.forEach((f) => this.fence(f)); }
+  mounts(m: Mounts) { for (const l of m.climbLeaves) this.put('vine', { x: l.x, y: l.y - 0.1, z: l.z, yaw: l.x * 40, sx: l.s, sy: l.s, sz: l.s, slot: l.slot }); for (const f of m.flowers) this.put(`flower${f.c}`, { x: f.x, z: f.z, yaw: f.x * 31, sx: 1.1, sy: 1.1, sz: 1.1 }); m.hedges.forEach((f) => this.fence(f)); }
   /** Loose grass over the lawns, denser along edges the mower misses. */
   grass(world: WorldModel, houses: House[], count: number) {
     const r = rng(77); for (let i = 0, tries = 0; i < count && tries < count * 4; tries++) { const x = -114 + r() * 208, z = -43 + r() * 86; if (world.surfaceAt(x, z, 0) !== 'grass' || houses.some((h) => h.rooms.some((q) => x > q.x0 - 0.2 && x < q.x1 + 0.2 && z > q.z0 - 0.2 && z < q.z1 + 0.2))) continue; const s = 0.7 + r() * 0.7; this.put('tuft', { x, z, y: -0.02, yaw: r() * 6.283, sx: s, sy: s, sz: s, tint: r() > 0.8 ? 0xd9d18a : 0xffffff }); i++; }

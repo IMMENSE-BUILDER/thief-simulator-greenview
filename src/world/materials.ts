@@ -9,7 +9,7 @@ export const EXT_LIGHTS = 8;
 export type MatId =
   | 'brick' | 'siding' | 'stone' | 'stucco' | 'shingle' | 'barreltile' | 'slate' | 'asphalt' | 'concrete' | 'slab' | 'lawn' | 'gravel' | 'dirt'
   | 'hardwood' | 'wood' | 'boards' | 'carpet' | 'tile' | 'marble' | 'plaster' | 'fabric' | 'leather' | 'metal' | 'bark'
-  | 'paint' | 'gloss' | 'chrome' | 'glass' | 'pane' | 'water' | 'lamp' | 'led' | 'leaf' | 'needle' | 'blade' | 'sign';
+  | 'sheet' | 'paint' | 'gloss' | 'chrome' | 'glass' | 'pane' | 'water' | 'lamp' | 'led' | 'leaf' | 'needle' | 'blade' | 'sign';
 
 interface MatSpec {
   tex?: PatternId; /** Metres covered by one texture tile. */ size?: number; bump?: number; rough?: number; metal?: number;
@@ -22,7 +22,7 @@ const SPECS: Record<MatId, MatSpec> = {
   lawn: { tex: 'lawn', size: 3, bump: 3, defs: ['LAWN', 'MACRO'] }, gravel: { tex: 'gravel', size: 1.7, bump: 3.4, defs: ['MACRO'] }, dirt: { tex: 'dirt', size: 1.6, bump: 3, defs: ['MACRO'] },
   hardwood: { tex: 'hardwood', size: 1.7, bump: 1.4 }, wood: { tex: 'wood', size: 1.1, bump: 1.2 }, boards: { tex: 'boards', size: 1.12, bump: 3 },
   carpet: { tex: 'carpet', size: 1.3, bump: 2 }, tile: { tex: 'tile', size: 1.8, bump: 2.4 }, marble: { tex: 'marble', size: 1.7, bump: 0 }, plaster: { tex: 'plaster', size: 2.4, bump: 1.2 },
-  fabric: { tex: 'fabric', size: 0.55, bump: 1.6 }, leather: { tex: 'leather', size: 0.6, bump: 2 }, metal: { tex: 'metal', size: 1.1, bump: 0.8, metal: 0.75, env: 1.3 }, bark: { tex: 'bark', size: 0.8, bump: 4 },
+  fabric: { tex: 'fabric', size: 0.55, bump: 1.6 }, leather: { tex: 'leather', size: 0.6, bump: 2 }, metal: { tex: 'metal', size: 1.1, bump: 0.8, metal: 0.75, env: 1.3 }, sheet: { tex: 'metal', size: 1.4, bump: 0.8, metal: 0.25, rough: 0.8 }, bark: { tex: 'bark', size: 0.8, bump: 4 },
   paint: { rough: 0.62 }, gloss: { rough: 0.2, env: 1.4 }, chrome: { rough: 0.14, metal: 1, env: 1.8 },
   glass: { rough: 0.05, opacity: 0.2, env: 2.2, noShadow: true }, pane: { rough: 0.05, opacity: 0.34, env: 2.4, noShadow: true, defs: ['PANE'] },
   water: { rough: 0.06, opacity: 0.82, env: 2.4, noShadow: true, defs: ['WATER'] },
@@ -33,7 +33,7 @@ export const TILE_SIZE = Object.fromEntries(Object.entries(SPECS).map(([k, s]) =
 export const GRAINED = new Set<MatId>(['wood', 'metal']);
 
 /** Everything opaque that needs no shader of its own is drawn by one material; these are its texture layers. */
-const LAYERS = ['brick', 'siding', 'stone', 'stucco', 'shingle', 'barreltile', 'slate', 'hardwood', 'wood', 'boards', 'carpet', 'tile', 'marble', 'plaster', 'fabric', 'leather', 'metal', 'bark'] as const;
+const LAYERS = ['brick', 'siding', 'stone', 'stucco', 'shingle', 'barreltile', 'slate', 'hardwood', 'wood', 'boards', 'carpet', 'tile', 'marble', 'plaster', 'fabric', 'leather', 'metal', 'bark', 'sheet'] as const;
 const PLAIN = new Set<string>(['paint', 'gloss', 'chrome', 'lamp', 'led']);
 export type GroupId = Exclude<MatId, (typeof LAYERS)[number] | 'paint' | 'gloss' | 'chrome' | 'lamp' | 'led'> | 'solid';
 export interface Surface { group: string; casts: boolean; layer: number; rough: number; metal: number; /** 1 lamp, 2 indicator light. */ glow: number }
@@ -103,7 +103,7 @@ if (vWPos.y > vCut.x) discard;
   if (keep < 0.999) { float bn = texelFetch(uNoise, ivec2(gl_FragCoord.xy) & 63, 0).r; if (uCoverage > 0.5) { fade = floor(keep * 4.0 + bn) * 0.25; if (fade <= 0.0) discard; } else if (bn >= keep) discard; }
 }`;
 const FRAG_DECL = /* glsl */ `
-uniform sampler2D uMacro; uniform float uTime; uniform vec3 uPlayer; uniform vec2 uCamDir; uniform vec2 uHole;
+uniform sampler2D uMacro; uniform sampler2D uRooms; uniform float uTime; uniform vec3 uPlayer; uniform vec2 uCamDir; uniform vec2 uHole;
 uniform vec4 uExtPos[${EXT_LIGHTS}]; uniform vec3 uExtCol[${EXT_LIGHTS}]; uniform float uIndoor; uniform vec2 uHero; uniform float uWet; uniform vec3 uCapColor; uniform vec3 uHaze; uniform float uPane; uniform float uNight; uniform sampler2D uNoise; uniform float uCoverage; uniform int uExtCount;
 #ifdef SOLID
 uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormals; varying vec2 vTile; flat varying vec4 vSurf;
@@ -120,11 +120,19 @@ const LIGHTS_EXTRA = /* glsl */ `
 {
   IncidentLight wl; wl.visible = true; float indoors = step(0.5, vRoomIdx);
   if (indoors > 0.5) {
-    float base = floor((vWPos.y + 0.05) / 3.0) * 3.0, corner = 0.72 + 0.28 * smoothstep(0.0, 0.7, vWPos.y - base);
-    vec3 d = vRoomPos.xyz - vWPos; float l = length(d), k = clamp(1.0 - l / (vRoomPos.w * 1.5 + 1.5), 0.0, 1.0), hero = abs(uHero.x - vRoomIdx) < 0.5 ? uHero.y : 0.0;
-    wl.direction = normalize((viewMatrix * vec4(d / max(l, 0.01), 0.0)).xyz); wl.color = vRoomCol.rgb * k * (0.7 + 0.9 * k) * 2.2 * (1.0 - hero * 0.72);
+    int ri = int(vRoomIdx + 0.5); vec4 rr = texelFetch(uRooms, ivec2(2, ri), 0); vec3 wn = abs(inverseTransformDirection(geometryNormal, viewMatrix)); float base = floor((vWPos.y + 0.05) / 3.0) * 3.0; vec3 warm = vRoomCol.rgb * vec3(1.06, 0.92, 0.74);
+    // Corners are shaded by the walls and floor that meet there, not by the surface itself.
+    vec4 ed = max(vec4(vWPos.xz - rr.xy, rr.zw - vWPos.xz), 0.0); vec4 oc = 1.0 - (0.4 * exp(-ed / 0.34) + 0.12 * exp(-ed / 1.3)) * (1.0 - wn.xzxz);
+    float corner = oc.x * oc.y * oc.z * oc.w * (1.0 - 0.42 * exp(-max(vWPos.y - base, 0.0) / 0.26) * (1.0 - wn.y));
+    vec3 d = vRoomPos.xyz - vWPos; float l = length(d), k = clamp(1.0 - l / (vRoomPos.w * 1.3 + 1.6), 0.0, 1.0), hero = abs(uHero.x - vRoomIdx) < 0.5 ? uHero.y : 0.0;
+    wl.direction = normalize((viewMatrix * vec4(d / max(l, 0.01), 0.0)).xyz); wl.color = warm * k * k * (0.45 + 1.35 * k) * 2.7 * (1.0 - hero * 0.7) * mix(1.0, corner, 0.5);
     RE_Direct( wl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
-    irradiance = irradiance * uIndoor * corner + vRoomCol.rgb * (0.42 + 0.3 * k) * corner + vec3(vRoomCol.w) * corner;
+    for (int i = 3; i < 5; i++) {
+      vec4 ac = texelFetch(uRooms, ivec2(i, ri), 0); if (ac.w <= 0.0) break; d = ac.xyz - vWPos; l = length(d); if (l > 4.2) continue;
+      wl.direction = normalize((viewMatrix * vec4(d / max(l, 0.01), 0.0)).xyz); wl.color = vRoomCol.rgb * vec3(1.05, 0.8, 0.5) * ac.w * smoothstep(4.2, 0.4, l) / (0.3 + 0.8 * l * l) * corner;
+      RE_Direct( wl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); irradiance += wl.color * 0.3;
+    }
+    irradiance = irradiance * uIndoor * corner + warm * (0.13 + 0.3 * k) * corner + vec3(vRoomCol.w) * corner;
   } else {
     for (int i = 0; i < ${EXT_LIGHTS}; i++) {
       if (i >= uExtCount) break;
@@ -159,6 +167,8 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
       .replace('#include <map_fragment>', `#include <map_fragment>
         #ifdef SOLID
         vec4 texel = texture(uAlbedo, vec3(vTile, vSurf.x)); diffuseColor.rgb *= texel.rgb;
+        // Weather keeps large outside surfaces from reading as one flat sheet; roofs show it most.
+        if (vRoomIdx < 0.5 && vSurf.x > 0.5) { vec2 wq = vec2(vWPos.x + vWPos.z * 0.35, vWPos.z - vWPos.x * 0.2 + vWPos.y * 0.9); float wa = texture2D(uMacro, wq * 0.047).r, wb = texture2D(uMacro, wq * 0.19).b, roof = step(4.5, vSurf.x) * step(vSurf.x, 7.5); diffuseColor.rgb *= 1.0 + (wa * 0.65 + wb * 0.35 - 0.5) * mix(0.35, 1.1, roof); diffuseColor.rgb *= 1.0 + 0.45 * roof; }
         #endif`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         #ifdef SOLID
@@ -176,7 +186,10 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
           roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * 0.52, damp), 0.15, puddle); diffuseColor.rgb *= 1.0 - 0.34 * damp - 0.26 * puddle;
           #endif
           #ifdef LAWN
-          diffuseColor.rgb *= 1.0 + 0.09 * smoothstep(-0.25, 0.25, sin(vWPos.x * 4.2 + ma.b)) - 0.045; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.12, 0.7), smoothstep(0.52, 0.72, mb.r) * 0.35); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.8);
+          float big = texture2D(uMacro, vWPos.xz * 0.0113 + 0.41).r * 0.55 + ma.b * 0.45, tuft = texture2D(uMacro, vWPos.xz * 0.93).b;
+          diffuseColor.rgb *= mix(vec3(0.7, 0.84, 0.76), vec3(1.3, 1.26, 1.02), smoothstep(0.34, 0.66, big)) * (0.72 + 0.62 * tuft);
+          diffuseColor.rgb *= 1.0 + 0.16 * smoothstep(-0.2, 0.2, sin(vWPos.x * 3.4 + ma.b * 1.5)) - 0.08;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.5, 1.2, 0.8), smoothstep(0.5, 0.7, mb.r) * 0.4); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.86, 0.66), smoothstep(0.55, 0.66, mb.g) * 0.7); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.8);
           #endif
         }
         #endif
