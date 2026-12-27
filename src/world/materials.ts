@@ -126,11 +126,13 @@ const LIGHTS_EXTRA = /* glsl */ `
     float corner = oc.x * oc.y * oc.z * oc.w * (1.0 - 0.42 * exp(-max(vWPos.y - base, 0.0) / 0.26) * (1.0 - wn.y));
     vec3 d = vRoomPos.xyz - vWPos; float l = length(d), k = clamp(1.0 - l / (vRoomPos.w * 1.3 + 1.6), 0.0, 1.0), hero = abs(uHero.x - vRoomIdx) < 0.5 ? uHero.y : 0.0;
     wl.direction = normalize((viewMatrix * vec4(d / max(l, 0.01), 0.0)).xyz); wl.color = warm * k * k * (0.45 + 1.35 * k) * 2.7 * (1.0 - hero * 0.7) * mix(1.0, corner, 0.5);
-    RE_Direct( wl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
-    for (int i = 3; i < 5; i++) {
+    // A room with its lamps off gets nothing from them, so skip the shading work.
+    bool lit = max(vRoomCol.r, max(vRoomCol.g, vRoomCol.b)) > 0.0;
+    if (lit && k > 0.0) RE_Direct( wl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    if (lit) for (int i = 3; i < 5; i++) {
       vec4 ac = texelFetch(uRooms, ivec2(i, ri), 0); if (ac.w <= 0.0) break; d = ac.xyz - vWPos; l = length(d); if (l > 4.2) continue;
       wl.direction = normalize((viewMatrix * vec4(d / max(l, 0.01), 0.0)).xyz); wl.color = vRoomCol.rgb * vec3(1.05, 0.8, 0.5) * ac.w * smoothstep(4.2, 0.4, l) / (0.3 + 0.8 * l * l) * corner;
-      RE_Direct( wl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); irradiance += wl.color * 0.3;
+      if (dot(geometryNormal, wl.direction) > 0.0) RE_Direct( wl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); irradiance += wl.color * 0.3;
     }
     irradiance = irradiance * uIndoor * corner + warm * (0.13 + 0.3 * k) * corner + vec3(vRoomCol.w) * corner;
   } else {
