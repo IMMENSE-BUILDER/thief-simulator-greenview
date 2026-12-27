@@ -5,7 +5,7 @@ import { houseById, STREET } from '../data/compile';
 import { ITEMS } from '../data/items';
 import { trunkUse } from '../heist/rules';
 import { completion } from '../economy';
-import { contractById, SCORES } from '../economy/contracts';
+import { contractById, matchContract, SCORES, spoiled } from '../economy/contracts';
 import type { UiIcon } from './icons';
 
 // ---------------------------------------------------------------- recon
@@ -68,9 +68,10 @@ function openingSide(h: House, o: Opening): string {
 /** Everything the player has with them outside the hideout. */
 export const inHand = (s: GameState) => [...s.backpack, ...(s.carry ? [s.carry] : []), ...Object.values(s.vehicles).flatMap((v) => v.trunk)];
 
-/** The first item a contract still needs, counting what is in the pack, trunk and stash. */
+/** The first item a contract still needs, counting what is in the pack, trunk and stash. Stashed goods the buyer would refuse do not count. */
 export function nextWant(c: ContractDef, s: GameState) {
-  const pool = [...inHand(s), ...(c.sameRun ? [] : s.stash)].filter((i) => i.houseId === c.houseId).map((i) => i.item);
+  if (matchContract(c, s.stash).ready) return null;
+  const pool = [...inHand(s), ...(c.sameRun ? [] : s.stash.filter((i) => !spoiled(c, i)))].filter((i) => i.houseId === c.houseId).map((i) => i.item);
   for (const w of c.wants) { const k = pool.indexOf(w); if (k < 0) return w; pool.splice(k, 1); }
   return null;
 }
