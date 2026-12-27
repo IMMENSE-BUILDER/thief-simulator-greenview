@@ -109,7 +109,7 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
     const c = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.9, 40, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying float h; varying vec3 n; varying vec3 e; void main(){ h = uv.y; vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }', fragmentShader: 'varying float h; varying vec3 n; varying vec3 e; void main(){ float f = pow(abs(dot(normalize(n), normalize(e))), 1.6); gl_FragColor = vec4(1., .78, .5, 1.) * f * h * h * .055; }' })); c.position.set(x, 1.62, z); scene.add(c);
     return l;
   };
-  const main = pendant(-2.5, -3.35, 32, true), second = pendant(1.6, -3.1, 34, false);
+  const main = pendant(-2.5, -3.35, 32, true), second = pendant(1.6, -2.35, 24, false);
   const shelfLamp = pendant(-4.6, 1.3, 34, true); pendant(0.7, 1.7, 30, false);
   const fill = new THREE.HemisphereLight(0x6f8db0, 0x3a2f24, 0.8); scene.add(fill);
 

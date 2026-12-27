@@ -79,6 +79,16 @@ export async function createBot() {
   const opt = { jam: false, speed: 10 }; let beat = 0;
   /** Keep the pointer on the nearest live camera so the jammer has a target. */
   const aim = () => { if (!opt.jam) return; const c = ctx.ai.cctv.filter((c) => c.active && c.jammedFor < 0.5 && c.def.level === state.player.level).sort((a, b) => near(a.def.x, a.def.z) - near(b.def.x, b.def.z))[0]; if (!c) return; const s = ctx.view.project(c.def.x, c.def.y, c.def.z); for (const t of ['pointermove', 'mousemove']) document.querySelector('#app canvas').dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { clientX: s.x, clientY: s.y, bubbles: true })); };
+  // Tripwires sweep up and down: watch the beam, then duck under it while it is high.
+  const beams = ctx.houses.flatMap((h) => h.lasers.map((l) => ({ l, mesh: null })));
+  const beamY = (b) => { if (!b.mesh) ctx.scene.traverse((o) => { if (o.isMesh && o.renderOrder === 5 && o.parent?.parent && Math.hypot(o.parent.parent.position.x - (b.l.x0 + b.l.x1) / 2, o.parent.parent.position.z - (b.l.z0 + b.l.z1) / 2) < 0.05) b.mesh = o; }); return b.mesh ? b.mesh.parent.position.y : 9; };
+  const beamNear = (r) => beams.find(({ l }) => { const p = state.player; if (l.level !== p.level || !ctx.lights.powered(l.houseId, l.power)) return false; const vx = l.x1 - l.x0, vz = l.z1 - l.z0, n = vx * vx + vz * vz, t = Math.max(0, Math.min(1, ((p.x - l.x0) * vx + (p.z - l.z0) * vz) / n)); return near(l.x0 + vx * t, l.z0 + vz * t) < r; });
+  let ducked = null;
+  function* duck() {
+    const b = beamNear(0.95); if (!b) { if (ducked) { ducked = null; if (state.player.crouch) yield* tap('KeyC'); } return; }
+    if (ducked === b) return; ducked = b; only(); if (!state.player.crouch) yield* tap('KeyC');
+    for (let i = 0, last = beamY(b); i < 900; i++) { yield; const y = beamY(b); if (y > 1.12 && y > last) break; last = y; } note('ducked a tripwire');
+  }
   /** Walk there, opening doors on the way. `through` allows locked doors the bot intends to open. */
   function* goto(x, z, level = 0, opts = {}) {
     const p = state.player, pass = (o) => o.open || o.broken || (o.kind !== 'window' && !o.locked) || (opts.through?.(o) ?? false);
@@ -90,7 +100,7 @@ export async function createBot() {
         if (d < (i === path.points.length - 1 ? 0.18 : 0.3) && (q.level === p.level || path.points[i + 1]?.level === p.level || i < path.points.length - 1)) { i++; best = 1e9; continue; }
         const shut = path.doors.find((o) => !o.open && Math.hypot(o.x - p.x, o.z - p.z) < 1.5 + (o.width > 2 ? 0.8 : 0));
         if (shut) { only(); yield* use(/^(Open|Unlock|Pick|Force|Hack|Raise|Use)/i, () => shut.open, shut.x, shut.z, 5); if (!shut.open) { note(`could not open ${shut.id}: ${prompt()?.label} ${prompt()?.blocked ?? ''}`); return false; } again = true; break; }
-        aim(); yield* step(q.x - p.x, q.z - p.z, opt.jam && ++beat % 20 < 2 && !prompt() && ctx.ai.cctv.some((c) => c.active && c.jammedFor < 0.5 && c.def.level === p.level && near(c.def.x, c.def.z) < 13) ? ['Space'] : []);
+        aim(); yield* duck(); yield* step(q.x - p.x, q.z - p.z, opt.jam && ++beat % 20 < 2 && !prompt() && ctx.ai.cctv.some((c) => c.active && c.jammedFor < 0.5 && c.def.level === p.level && near(c.def.x, c.def.z) < 13) ? ['Space'] : []);
         if (d < best - 0.02) { best = d; stuck = 0; } else if (++stuck > 40) { again = true; yield* skirt(q.x - p.x, q.z - p.z, tries); break; }
       }
       only(); if (!again && near(end.x, end.z) < 0.6) return true;
