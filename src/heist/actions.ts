@@ -84,7 +84,7 @@ export function createActions(ctx: GameContext, loot: LootView, runner: Runner, 
     const wait = locked(o.id); if (wait && (v.method === 'pick' || v.method === 'hack')) return { label: v.method === 'pick' ? `Pick ${what} lock` : 'Hack keypad', blocked: v.method === 'pick' ? `Clearing the jammed pick: ${wait} s` : `Keypad locked: ${wait} s`, run() {} };
     switch (v.method) {
       case 'free': return { label: `Open ${what}`, run: () => setOpen(o, true) };
-      case 'latch': return { label: `Unlock ${what}`, hold: METHODS.latch.hold, run: () => { sfx('door_locked', o, 0.6); unlock(o); setOpen(o, true); } };
+      case 'latch': return { label: `Unlatch and open ${what}`, run: () => { sfx('door_locked', o, 0.6); unlock(o); setOpen(o, true); } };
       case 'keycard': return { label: 'Swipe keycard', run: () => { sfx('hack_done', o); unlock(o); setOpen(o, true); } };
       case 'pick': return { label: `Pick ${what} lock`, run: () => { face(o.x, o.z); pick(o); } };
       case 'hack': return { label: 'Hack keypad', run: () => { face(o.x, o.z); hackOpening(o); } };
@@ -131,11 +131,12 @@ export function createActions(ctx: GameContext, loot: LootView, runner: Runner, 
 
   const held = (l: Loot): HeldItem => ({ uid: `${l.id}#${++serial}`, item: l.item, lootId: l.id, houseId: l.houseId });
   const take = (l: Loot) => {
+    loot.lift(l);
     const it = held(l), d = ITEMS[l.item], frame = loot.frameOf(l);
     l.taken = true; if (!state.houses[l.houseId].lootTaken.includes(l.id)) state.houses[l.houseId].lootTaken.push(l.id);
     if (d.heavy) { state.carry = it; p().sprint = false; p().flashlight = false; } else state.backpack.push(it);
     if (frame && !frame.moved) frame.moved = true;
-    state.stats.itemsStolen++; sfx(d.heavy ? 'pickup_heavy' : 'pickup', l); if (d.heavy) noise('search', l.x, l.z, l.level, 2.6 * soft());
+    sfx(d.heavy ? 'pickup_heavy' : 'pickup', l); if (d.heavy) noise('search', l.x, l.z, l.level, 2.6 * soft());
     loot.sync(); bus.emit('lootTaken', { loot: l });
   };
   const item = (l: Loot): Action => {
