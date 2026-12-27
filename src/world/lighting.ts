@@ -76,7 +76,7 @@ export class LightRig {
     const { lights, u, table } = this;
     this.outdoor.length = 0; for (const l of lights.all) if (l.kind !== 'room') this.outdoor.push(l);
     this.ext.update(this.outdoor, (l) => { const d = Math.hypot(l.x - fx, l.z - fz); return lights.lit(l) && d < reach + l.radius ? d : Infinity; }, dt);
-    const heroLight = this.heroPick.items[0], heroOn = this.heroPick.weight[0];
+    const heroLight = this.heroPick.items[0], heroOn = this.hero.visible ? this.heroPick.weight[0] : 0;
     for (let i = 0; i < EXT_LIGHTS; i++) {
       const l = this.ext.items[i], w = this.ext.weight[i], c = u.uExtCol.value[i];
       if (!l || w <= 0) { c.set(0, 0, 0); u.uExtPos.value[i].w = 0.001; continue; }
