@@ -24,5 +24,7 @@ export interface GameContext {
   economy: EconomyService;
   ai: AiService;
   heist: HeistService;
+  /** The player's body: heist sets its pose while the player is busy and puts carried loot in its hands. */
+  thief: Character;
   createCharacter(role: CharacterRole, look?: Look): Character;
 }
