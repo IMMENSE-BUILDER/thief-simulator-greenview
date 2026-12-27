@@ -7,7 +7,8 @@ import { ITEMS } from '../../data/items';
 import type { HouseId, LightSource, VehicleState } from '../../core/types';
 import type { LootView } from '../loot';
 import { NOISE } from '../rules';
-import { buildSports, buildVan, type VehicleModel } from './models';
+import { buildSports, buildVan, coachMaterial, contactShadow, heistMaterial, type VehicleModel } from './models';
+import { createReflections } from '../props/reflections';
 import { packBay } from './packing';
 import { BODY_POINT, collide, drive, pushFromBody, restingMotion, SPECS, type DriveInput, type Motion } from './physics';
 
@@ -32,20 +33,20 @@ const LAMP_R = 0.16;
 
 export function createVehicles(ctx: GameContext, loot: LootView, onGate: (id: string) => void): Vehicles {
   const { state, input, world, view, audio } = ctx;
-  const mk = (id: string, model: VehicleModel): Rig => { const s = state.vehicles[id]; view.add(model.group, 0, null); model.group.name = id; return { id, model, motion: restingMotion(s.x, s.z, s.yaw), house: null, doors: 0, load: new Map(), loadKey: '', pitch: 0, roll: 0, vPitch: 0, vRoll: 0, lastSpeed: 0, spin: 0, throttle: 0, braking: false, shown: true }; };
+  const mk = (id: string, model: VehicleModel): Rig => { const s = state.vehicles[id]; model.group.add(contactShadow(SPECS[s.kind].halfW * 2, SPECS[s.kind].halfL * 2)); view.add(model.group, 0, null); model.group.name = id; return { id, model, motion: restingMotion(s.x, s.z, s.yaw), house: null, doors: 0, load: new Map(), loadKey: '', pitch: 0, roll: 0, vPitch: 0, vRoll: 0, lastSpeed: 0, spin: 0, throttle: 0, braking: false, shown: true }; };
   const rigs: Record<string, Rig> = { van: mk('van', buildVan()), sports: mk('sports', buildSports()) };
 
   // One real headlight and one cargo light serve both vehicles; intensity, not visibility, switches them so shaders never recompile.
   const head = new THREE.SpotLight(0xffe9c8, 0, 24, 0.62, 0.75, 1.25), dome = new THREE.PointLight(0xffd9a0, 0, 5.5, 1.6); head.castShadow = false; ctx.scene.add(head, head.target, dome);
   const lit = [6.5, 12].map((_, i): LightSource => ctx.lights.add({ id: `vehicle.beam${i}`, kind: 'vehicle', houseId: null, roomId: null, level: 0, x: 0, y: 0.9, z: 0, radius: i ? 6 : 5, intensity: i ? 0.55 : 0.85, color: 0xffe9c8, on: false, power: null }));
   const out = { x: 0, z: 0 }, idle: DriveInput = { throttle: 0, steer: 0, handbrake: false }, drivePad: DriveInput = { throttle: 0, steer: 0, handbrake: false };
-  const pending = new Map<string, THREE.Vector3>();
+  const pending = new Map<string, THREE.Vector3>(), sky = createReflections(ctx.renderer), paint = coachMaterial(), goods = heistMaterial(); goods.envMap = sky.night; goods.envMapIntensity = 0.55; paint.envMap = sky.night;
   let noiseT = 0, hornT = 0, warned = 0, leaving = false, headlights = true, current: Rig | null = null;
 
   const resolve = (x: number, z: number, r: number, o: { x: number; z: number }) => {
     const m = world.move(x, z, 0, 0, 0, r); let px = m.x, pz = m.z;
-    for (const [lx, lz] of STREET.lamps) { const dx = px - lx, dz = pz - lz, d = Math.hypot(dx, dz); if (d < r + LAMP_R && d > 1e-4) { px = lx + (dx / d) * (r + LAMP_R); pz = lz + (dz / d) * (r + LAMP_R); } }
-    for (const n of ctx.ai.npcs) if (n.level === 0 && n.state !== 'away') { const dx = px - n.x, dz = pz - n.z, d = Math.hypot(dx, dz); if (d < r + 0.3 && d > 1e-4) { px = n.x + (dx / d) * (r + 0.3); pz = n.z + (dz / d) * (r + 0.3); } }
+    for (let i = 0; i < STREET.lamps.length; i++) { const lamp = STREET.lamps[i], lx = lamp[0], lz = lamp[1], dx = px - lx, dz = pz - lz; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const d = Math.hypot(dx, dz); if (d < r + LAMP_R && d > 1e-4) { px = lx + (dx / d) * (r + LAMP_R); pz = lz + (dz / d) * (r + LAMP_R); } }
+    for (let i = 0; i < ctx.ai.npcs.length; i++) { const n = ctx.ai.npcs[i]; if (n.level !== 0 || n.state === 'away') continue; const dx = px - n.x, dz = pz - n.z; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const d = Math.hypot(dx, dz); if (d < r + 0.3 && d > 1e-4) { px = n.x + (dx / d) * (r + 0.3); pz = n.z + (dz / d) * (r + 0.3); } }
     for (const c of ctx.ai.policeCars) if (pushFromBody(c, SPECS.sports, px, pz, r, out)) { px = out.x; pz = out.z; }
     for (const id in rigs) { const q = rigs[id]; if (q !== current && q.shown && pushFromBody(q.motion, SPECS[state.vehicles[id].kind], px, pz, r, out)) { px = out.x; pz = out.z; } }
     if (state.police.roadblock && px > STREET.gateX - 3) px = STREET.gateX - 3;
@@ -145,10 +146,11 @@ export function createVehicles(ctx: GameContext, loot: LootView, onGate: (id: st
         else { if (Math.abs(r.motion.x - v.x) + Math.abs(r.motion.z - v.z) > 0.001) { Object.assign(r.motion, restingMotion(v.x, v.z, v.yaw)); r.lastSpeed = 0; } drive(r.motion, SPECS[v.kind], idle, 0); }
         syncLoad(r, v); animate(r, v, dt);
       }
+      const sun = daylight(state.time), map = sun > 0.35 ? sky.day : sky.night; if (paint.envMap !== map) paint.envMap = map; paint.envMapIntensity = sun > 0.35 ? 0.35 + sun * 0.5 : 1.1;
       const r = current, on = !!r && headlights && daylight(state.time) < 0.55;
       if (r && on) {
         const s = Math.sin(r.motion.yaw), c = Math.cos(r.motion.yaw), z = r.model.headZ - 0.1; head.position.set(r.motion.x + s * z, r.model.headY + 0.35, r.motion.z + c * z); head.target.position.set(r.motion.x + s * (z + 9), 0, r.motion.z + c * (z + 9));
-        head.intensity = 95 * (1 - daylight(state.time)); lit.forEach((l, i) => { const d = z + 4 + i * 5.5; l.x = r.motion.x + s * d; l.z = r.motion.z + c * d; l.on = true; });
+        head.intensity = 95 * (1 - daylight(state.time)); for (let i = 0; i < lit.length; i++) { const l = lit[i], d = z + 4 + i * 5.5; l.x = r.motion.x + s * d; l.z = r.motion.z + c * d; l.on = true; }
       } else { head.intensity = 0; for (const l of lit) l.on = false; }
       const van = rigs.van; if (van.doors > 0.02 && van.shown) { const q = BODY_POINT(van.motion, 0, -1.9); dome.position.set(q.x, 1.85, q.z); dome.intensity = van.doors * (4.5 - daylight(state.time) * 2.5); } else dome.intensity = 0;
     },

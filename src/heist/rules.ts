@@ -7,7 +7,7 @@ export type OpenMethod = 'free' | 'latch' | 'pick' | 'hack' | 'keycard' | 'cut' 
 export interface MethodSpec { /** Audible radius in metres. */ noise: number; /** Seconds of holding E; 0 for instant or minigame methods. */ hold: number }
 export const METHODS: Record<OpenMethod, MethodSpec> = {
   free: { noise: 3, hold: 0 },
-  latch: { noise: 1.5, hold: 0.35 },
+  latch: { noise: 1.5, hold: 0 },
   pick: { noise: 1.2, hold: 0 },
   hack: { noise: 1.5, hold: 0 },
   keycard: { noise: 1.5, hold: 0 },

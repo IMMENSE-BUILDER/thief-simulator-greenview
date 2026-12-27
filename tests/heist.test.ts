@@ -107,6 +107,11 @@ describe('minigames', () => {
     expect(slips(false)).toBeGreaterThanOrEqual(3); expect(slips(true)).toBeGreaterThan(slips(false)); expect(new LockpickModel(3, true, seeded(1)).zone).toBeGreaterThan(new LockpickModel(3, false, seeded(1)).zone);
   });
   it('drops set pins when tension is released', () => { const m = new LockpickModel(2, false, seeded(9)); for (let i = 0; i < 400 && !m.setCount; i++) { if (m.binding >= 0) m.select(m.binding); m.step(1 / 60, true, 0, m.binding >= 0 ? m.pins[m.binding].target : null, () => {}); } expect(m.setCount).toBe(1); for (let i = 0; i < 60; i++) m.step(1 / 60, false, 0, null, () => {}); expect(m.setCount).toBe(0); });
+  it('accepts a steady hand when the mouse reports every fourth frame', () => {
+    const m = new GlassCutModel(3); let a = 0;
+    for (let i = 0; i < 1500 && !m.finished && !m.shattered; i++) { if (i % 4 === 0) a = (i / 60) * CUT.maxTurn * 0.8; m.step(1 / 60, Math.cos(a), Math.sin(a), true, () => {}); }
+    expect([m.finished, m.integrity > 0.6]).toEqual([true, true]);
+  });
   const trace = (r: number, w: number, tier = 3) => { const m = new GlassCutModel(tier), log: string[] = []; for (let i = 0; i < 1500 && !m.finished && !m.shattered; i++) m.step(1 / 60, Math.cos((i / 60) * w) * r, Math.sin((i / 60) * w) * r, true, (e) => log.push(e)); return { m, log }; };
   it('cuts cleanly on the line, shatters off it or when rushed', () => { const ok = trace(1.02, 1.4); expect(ok.m.finished).toBe(true); expect(ok.m.integrity).toBe(1); expect(ok.m.count).toBe(CUT.bins); expect(trace(1.3, 1).m.shattered).toBe(true); expect(trace(1, 9).m.shattered).toBe(true); });
   it('locks channels while aligned and times out otherwise', () => {

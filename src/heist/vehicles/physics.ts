@@ -49,7 +49,8 @@ export function drive(m: Motion, s: DriveSpec, i: DriveInput, dt: number, drag =
 export function collide(m: Motion, s: DriveSpec, resolve: (x: number, z: number, r: number, out: { x: number; z: number }) => void): number {
   let impact = 0;
   const out = scratch;
-  for (let pass = 0; pass < 2; pass++) for (const [off, r] of s.circles) {
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < s.circles.length; i++) {
+    const off = s.circles[i][0], r = s.circles[i][1];
     const sy = Math.sin(m.yaw), cy = Math.cos(m.yaw), px = m.x + sy * off, pz = m.z + cy * off;
     resolve(px, pz, r, out);
     const dx = out.x - px, dz = out.z - pz, d = Math.hypot(dx, dz);

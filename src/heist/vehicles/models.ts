@@ -24,10 +24,14 @@ const H = Math.PI / 2;
 const TRIM = surf(0x0e1013, 0.6), GLASS = surf(0x0a1016, 0.05, 0.35), CHROME = surf(0xb9c0c6, 0.18, 0.62), SEAM = surf(0x05070a, 0.8), RUBBER = surf(0x121316, 0.92), DARK = surf(0x090a0c, 0.95);
 
 let shared: THREE.MeshStandardMaterial | null = null;
-/** The one opaque material used by every prop and both vehicles. */
+/** The one opaque material used by every prop. */
 export const heistMaterial = () => (shared ??= pbrMaterial(propAtlas()));
 
-const mesh = (k: Kit, cast = true) => { const m = new THREE.Mesh(k.build(), heistMaterial()); m.castShadow = cast; m.receiveShadow = true; return m; };
+let coach: THREE.MeshStandardMaterial | null = null;
+/** Same surface model with road film, for both vehicles. */
+export const coachMaterial = () => (coach ??= pbrMaterial(propAtlas(), THREE.FrontSide, true));
+
+const mesh = (k: Kit, cast = true) => { const m = new THREE.Mesh(k.build(), coachMaterial()); m.castShadow = cast; m.receiveShadow = true; return m; };
 
 function wheelGeometry(r: number, w: number, spokes: number, metal: Surf, deep: number): THREE.BufferGeometry {
   const k = new Kit(), rim = r * 0.66;
@@ -43,14 +47,31 @@ function wheelGeometry(r: number, w: number, spokes: number, metal: Surf, deep: 
 function addWheels(body: THREE.Group, geo: THREE.BufferGeometry, r: number, x: number, zs: [number, boolean][]) {
   const out: VehicleModel['wheels'] = [];
   for (const [z, front] of zs) for (const s of [-1, 1]) {
-    const steer = new THREE.Group(), spin = new THREE.Mesh(geo, heistMaterial()); spin.castShadow = true;
+    const steer = new THREE.Group(), spin = new THREE.Mesh(geo, coachMaterial()); spin.castShadow = true;
     steer.position.set(s * x, r, z);
     // Mirror by turning the wheel round so the dished side always faces out.
     const face = new THREE.Group(); face.rotation.y = s < 0 ? Math.PI : 0; face.add(spin); steer.add(face); body.add(steer); out.push({ steer, spin, front });
   }
   return out;
 }
-function lampMesh(k: Kit): [THREE.Mesh, THREE.MeshBasicMaterial] { const m = new THREE.MeshBasicMaterial({ color: 0xffffff }); return [new THREE.Mesh(k.build(), m), m]; }
+function lampMesh(k: Kit): [THREE.Mesh, THREE.MeshBasicMaterial] {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  // Fluted lens: vertical ribs, darker toward the edges they turn away from, so an unlit lamp still reads as moulded glass.
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLens; varying float vTurn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLens = position; vTurn = abs(normalize(normalMatrix * normal).z);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLens; varying float vTurn;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.62 + 0.38 * abs(sin(vLens.x * 78.0))) * (0.8 + 0.2 * step(0.18, fract(vLens.y * 13.0))) * (0.6 + 0.55 * vTurn);');
+  };
+  m.customProgramCacheKey = () => 'heist-lens'; return [new THREE.Mesh(k.build(), m), m]; }
+
+/** Darkness gathered under the car, where the shadow map alone looks thin. */
+export function contactShadow(w: number, l: number): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.1, l + 1.1).rotateX(-H), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, uniforms: { uHalf: { value: new THREE.Vector2(w / 2, l / 2) } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec2 uHalf; varying vec2 vP; void main(){ vec2 q = abs(vP) - uHalf + 0.3; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.3; gl_FragColor = vec4(0.0, 0.0, 0.0, 0.62 * smoothstep(0.42, -0.45, d)); }',
+  }));
+  m.position.y = 0.025; m.renderOrder = 1; return m;
+}
 
 /** Soft wedge of light in front of each headlamp. */
 function beams(x: number, y: number, z: number): THREE.Mesh {

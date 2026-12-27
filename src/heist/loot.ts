@@ -6,7 +6,7 @@ import { seatAll, type Seat } from './layout';
 import { itemGeometry, propScale, variantOf } from './props/items';
 import { heistMaterial } from './vehicles/models';
 
-interface Entry { loot: Loot; seat: Seat; mesh: THREE.Mesh; holder: Furniture | null; /** Painting that hides a safe: swings on its left edge. */ frame: Furniture | null; swing: number; small: boolean; shown: boolean }
+interface Entry { loot: Loot; seat: Seat; mesh: THREE.Mesh; holder: Furniture | null; /** Painting that hides a safe: swings on its left edge. */ frame: Furniture | null; swing: number; small: boolean; shown: boolean; batch: THREE.BatchedMesh; slot: number; }
 export interface LootView {
   /** Current reach point; follows a painting that has been swung aside. */
   at(l: Loot, out: THREE.Vector3): THREE.Vector3;
@@ -17,6 +17,8 @@ export interface LootView {
   makeProp(item: ItemId, seed: string): THREE.Mesh;
   /** Where the carried item is right now, in world space. */
   carryPoint(out: THREE.Vector3): THREE.Vector3;
+  /** Plays the short lift from where the item stood into the pack or the hands. Call before it is marked taken. */
+  lift(l: Loot): void;
   update(dt: number): void;
   sync(): void;
 }
@@ -37,8 +39,21 @@ export function createLoot(ctx: GameContext): LootView {
     const seat = seats.get(loot.id)!, mesh = makeProp(loot.item, loot.id), holder = loot.container ? world.furniture.get(loot.container)! : null;
     const frame = holder ? null : h.furniture.find((f) => f.type === 'wall_frame' && f.conceals && f.level === loot.level && Math.hypot(f.x - loot.x, f.z - loot.z) < 0.3) ?? null;
     mesh.position.set(seat.x, seat.y, seat.z); mesh.rotation.y = seat.yaw; mesh.scale.setScalar(seat.scale); mesh.visible = false; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.name = loot.id;
-    groupFor(h.id, loot.level).add(mesh);
-    entries.set(loot.id, { loot, seat, mesh, holder, frame, swing: 0, small: Math.max(...ITEMS[loot.item].size) < 0.42, shown: false });
+    entries.set(loot.id, { loot, seat, mesh, holder, frame, swing: 0, small: Math.max(...ITEMS[loot.item].size) < 0.42, shown: false, batch: null!, slot: 0 });
+  }
+  // Everything on one floor of one house draws in two calls: things that cast shadows, and things too small to. The meshes above stay out of the scene and only carry geometry and pose.
+  const floors = new Map<string, Entry[]>(), left = new Map<THREE.BatchedMesh, number>();
+  for (const e of entries.values()) { const k = `${e.loot.houseId}/${e.loot.level}/${e.mesh.castShadow}`, l = floors.get(k); if (l) l.push(e); else floors.set(k, [e]); }
+  for (const list of floors.values()) {
+    const shapes = new Set(list.map((e) => e.mesh.geometry)), ids = new Map<THREE.BufferGeometry, number>(); let verts = 0, idx = 0;
+    for (const g of shapes) { verts += g.attributes.position.count; idx += g.index!.count; }
+    const b = new THREE.BatchedMesh(list.length, verts, idx, mat); b.sortObjects = false; b.castShadow = list[0].mesh.castShadow; b.receiveShadow = true;
+    for (const g of shapes) ids.set(g, b.addGeometry(g));
+    for (const e of list) { e.batch = b; e.slot = b.addInstance(ids.get(e.mesh.geometry)!); b.setMatrixAt(e.slot, e.mesh.matrix); }
+    // Bounds cover every item, shown or not, plus the reach of a picture swinging on its hinge.
+    b.computeBoundingBox(); b.computeBoundingSphere(); b.boundingSphere!.radius += 1;
+    for (const e of list) b.setVisibleAt(e.slot, false);
+    b.visible = false; left.set(b, 0); groupFor(list[0].loot.houseId, list[0].loot.level).add(b);
   }
 
   const dropped = new Map<string, THREE.Mesh>();
@@ -55,19 +70,34 @@ export function createLoot(ctx: GameContext): LootView {
   });
   const sparks = new THREE.Points(sparkGeo, sparkMat); sparks.frustumCulled = false; sparks.renderOrder = 4; ctx.scene.add(sparks);
 
+  // Items on their way into the pack: a few reusable meshes that borrow the taken prop's geometry.
+  const flights = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.visible = false; m.frustumCulled = false; ctx.scene.add(m); return { m, t: 1, heavy: false, turn: 0, from: new THREE.Vector3() }; });
+  let nextFlight = 0; const aim = new THREE.Vector3();
+  const fly = (dt: number) => {
+    const p = state.player;
+    for (const f of flights) {
+      if (f.t >= 1) continue;
+      f.t = Math.min(1, f.t + dt / (f.heavy ? 0.24 : 0.34)); if (f.t >= 1) { f.m.visible = false; continue; }
+      const e = f.t * f.t * (3 - 2 * f.t), reach = f.heavy ? 0.4 : -0.14; aim.set(p.x + Math.sin(p.yaw) * reach, p.y + (f.heavy ? 0.75 : p.crouch ? 0.8 : 1.2), p.z + Math.cos(p.yaw) * reach);
+      f.m.position.lerpVectors(f.from, aim, e); f.m.position.y += Math.sin(f.t * Math.PI) * (f.heavy ? 0.12 : 0.34); f.m.rotation.y = f.turn + e * (f.heavy ? 0.5 : 2.2);
+      f.m.scale.setScalar(f.heavy ? 1 : 1 + Math.sin(f.t * Math.PI) * 0.25 - Math.max(0, e - 0.7) * 2.6);
+    }
+  };
+
+  const all = [...entries.values()], framed = all.filter((e) => e.frame);
   const isOut = (e: Entry) => !e.loot.taken && (!e.holder || e.holder.opened || e.holder.spec.container === 'glass');
   const place = (e: Entry) => {
     const a = e.swing * 1.92, w = ITEMS[e.loot.item].size[0] / 2, s = e.seat, yaw = s.yaw - a;
     // Hinge on the picture's left edge, seen from the room.
     const hx = s.x - Math.cos(s.yaw) * w, hz = s.z + Math.sin(s.yaw) * w;
-    e.mesh.position.set(hx + Math.cos(yaw) * w, s.y, hz - Math.sin(yaw) * w); e.mesh.rotation.y = yaw; e.mesh.updateMatrix(); e.mesh.matrixWorldNeedsUpdate = true;
+    e.mesh.position.set(hx + Math.cos(yaw) * w, s.y, hz - Math.sin(yaw) * w); e.mesh.rotation.y = yaw; e.mesh.updateMatrix(); e.batch.setMatrixAt(e.slot, e.mesh.matrix);
   };
   const sync = () => {
     sinceSync = 0;
     const p = state.player; let n = 0;
-    for (const e of entries.values()) {
+    for (const e of all) {
       const near = Math.abs(e.loot.x - p.x) < 24 && Math.abs(e.loot.z - p.z) < 24, show = isOut(e) && (!e.small || near);
-      if (show !== e.shown) { e.shown = show; e.mesh.visible = show; }
+      if (show !== e.shown) { e.shown = show; e.mesh.visible = show; e.batch.setVisibleAt(e.slot, show); const c = left.get(e.batch)! + (show ? 1 : -1); left.set(e.batch, c); e.batch.visible = c > 0; }
       if (show && e.small && n < SPARKS && e.loot.level === p.level && Math.abs(e.loot.x - p.x) < 6 && Math.abs(e.loot.z - p.z) < 6 && world.roomAt(p.x, p.z, p.level)?.id === e.loot.roomId) { const b = e.mesh.geometry.boundingBox!; sparkPos[n * 3] = e.seat.x; sparkPos[n * 3 + 1] = e.seat.y + b.max.y * 0.9; sparkPos[n * 3 + 2] = e.seat.z; sparkPhase[n] = (variantOf(e.loot.id) % 97) / 97; n++; }
     }
     if (n || sparkGeo.drawRange.count) { sparkGeo.setDrawRange(0, n); sparkGeo.attributes.position.needsUpdate = true; sparkGeo.attributes.aPhase.needsUpdate = true; }
@@ -93,12 +123,13 @@ export function createLoot(ctx: GameContext): LootView {
     frameOf: (l) => entries.get(l.id)?.frame ?? null,
     visible: (l) => { const e = entries.get(l.id); return !!e && isOut(e); },
     setFocus(kind, id) { if (kind === null || id === null) { focus = null; return; } if (focus?.id !== id) { focus = { kind, id }; pulse = 0; } },
+    lift(l) { const e = entries.get(l.id); if (!e) return; const f = flights[nextFlight++ % flights.length]; f.m.geometry = e.mesh.geometry; f.from.copy(e.mesh.position); f.turn = e.mesh.rotation.y; f.heavy = ITEMS[l.item].heavy; f.t = 0; f.m.position.copy(f.from); f.m.scale.setScalar(1); f.m.visible = true; },
     makeProp, sync,
     carryPoint(out) { if (carryMesh) { carryMesh.updateWorldMatrix(true, false); return out.setFromMatrixPosition(carryMesh.matrixWorld); } const p = state.player; return out.set(p.x + Math.sin(p.yaw) * 0.5, p.y + 0.9, p.z + Math.cos(p.yaw) * 0.5); },
     update(dt) {
       clock += dt; sinceSync += dt; if (sinceSync > 0.12) sync();
-      syncCarry();
-      for (const e of entries.values()) if (e.frame) { const want = e.frame.moved ? 1 : 0; if (Math.abs(want - e.swing) > 0.001) { e.swing += (want - e.swing) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - e.swing) < 0.002) e.swing = want; place(e); } }
+      syncCarry(); fly(dt);
+      for (const e of framed) { const want = e.frame!.moved ? 1 : 0; if (Math.abs(want - e.swing) > 0.001) { e.swing += (want - e.swing) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - e.swing) < 0.002) e.swing = want; place(e); } }
       const m = focus ? (focus.kind === 'loot' ? entries.get(focus.id)?.mesh : dropped.get(focus.id)) : null;
       rim.visible = !!m && m.visible;
       if (m && rim.visible) { pulse += dt; m.updateWorldMatrix(true, false); rim.geometry = m.geometry; rim.matrixAutoUpdate = false; rim.matrix.copy(m.matrixWorld); rim.matrixWorldNeedsUpdate = true; RIM.uniforms.uA.value = Math.min(1, pulse * 6) * (0.72 + Math.sin(pulse * 4.5) * 0.18); }
