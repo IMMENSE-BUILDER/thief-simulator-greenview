@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BatchPart } from '../heist/loot';
 import type { GameContext } from '../core/context';
 import { STORY_H, type Furniture, type HouseId, type Level, type System, type ViewService } from '../core/types';
 import { STREET_LIGHTS } from '../data/compile';
@@ -107,17 +108,19 @@ export function createView(ctx: GameContext): ViewService & System & { render():
     for (const h of built) if (!houseId || h.slots.house.id === houseId) h.slots.walls.forEach(({ wall: w }, i) => { if (w.level !== level || w.kind === 'rail') return; const a = w.axis === 'x' ? x : z, q = Math.abs((w.axis === 'x' ? z : x) - w.c); if (a > w.a0 - 0.1 && a < w.a1 + 0.1 && q < best) { best = q; found = { house: h.slots.house.id, wall: i }; } });
     return found;
   };
-  const hangers = new WeakMap<THREE.Object3D, { x: number; y: number; z: number; on: ReturnType<typeof hangsOn> }>(), hidden = new Set<THREE.Object3D>();
-  /** Take a part off the camera's layer while its wall is cut away; owners keep using `visible` for their own purposes. */
-  const hang = (part: THREE.Object3D, at: THREE.Vector3, level: Level, houseId: HouseId | null) => {
+  const hangers = new WeakMap<object, { x: number; y: number; z: number; on: ReturnType<typeof hangsOn> }>(), hidden = new Set<object>();
+  /** Whether a part has to change between shown and hidden with its wall: null when nothing changed. */
+  const wallCut = (part: object, at: THREE.Vector3, level: Level, houseId: HouseId | null) => {
     let k = hangers.get(part); if (!k || k.x !== at.x || k.y !== at.y || k.z !== at.z) hangers.set(part, (k = { x: at.x, y: at.y, z: at.z, on: hangsOn(at.x, at.y, at.z, level, houseId) }));
     // A wall at full height, or cut only at its very top, keeps what is fixed near its upper edge.
-    const off = !!k.on && Math.min(at.y + 0.1, level * STORY_H + STORY_H - 0.4) > Math.min(cutaway.wallClip(k.on.house, k.on.wall), cutaway.sliceOf(k.on.house)); if (off === hidden.has(part)) return; if (off) { hidden.add(part); part.layers.disable(0); } else { hidden.delete(part); part.layers.enable(0); }
+    const off = !!k.on && Math.min(at.y + 0.1, level * STORY_H + STORY_H - 0.4) > Math.min(cutaway.wallClip(k.on.house, k.on.wall), cutaway.sliceOf(k.on.house)); if (off === hidden.has(part)) return null; if (off) hidden.add(part); else hidden.delete(part); return off;
   };
+  /** Take a part off the camera's layer while its wall is cut away; owners keep using `visible` for their own purposes. */
+  const hang = (part: THREE.Object3D, at: THREE.Vector3, level: Level, houseId: HouseId | null) => { const off = wallCut(part, at, level, houseId); if (off !== null) { if (off) part.layers.disable(0); else part.layers.enable(0); } };
   /** Loot that hangs on a wall; the rest stands on furniture and stays when a wall behind it is lowered. */
   const wallLoot = new Set(houses.flatMap((h) => h.loot.filter((l) => h.furniture.some((f) => f.spec.y !== undefined && f.level === l.level && Math.hypot(f.x - l.x, f.z - l.z) < 0.3)).map((l) => l.id)));
   const updateHangers = (obj: THREE.Object3D, d: Dynamic) => {
-    if (obj.name.startsWith('loot ')) { if (d.holder.visible) for (const c of obj.children) if (c.visible && wallLoot.has(c.name)) hang(c, c.position, d.level, d.houseId); return; }
+    if (obj.name.startsWith('loot ')) { if (d.holder.visible) for (const c of obj.children) for (const p of (c.userData.parts ?? []) as BatchPart[]) if (wallLoot.has(p.name)) { const off = wallCut(p, p.position, d.level, d.houseId); if (off !== null) p.cut(off); } return; }
     if (obj.position.y - d.level * STORY_H > 1.2) obj.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent) hang(o, obj.position, d.level, d.houseId); });
   };
   const updateOpenings = (dt: number) => {
