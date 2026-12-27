@@ -386,6 +386,8 @@ export interface GameState {
   tutorial: number;
   /** The closing scene has been shown. */
   ending: boolean;
+  /** House the player marked on the map; null follows contracts and progress. */
+  target: HouseId | null;
   settings: Settings;
   stats: { heists: number; arrests: number; itemsStolen: number; locksPicked: number; safesCracked: number; bestHaul: number };
 }

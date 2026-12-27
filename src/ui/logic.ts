@@ -1,8 +1,10 @@
 import type { GameContext } from '../core/context';
 import type { ContractDef, GameState, House, HouseId, NpcView, Opening, ResidentDef } from '../core/types';
 import { hourOf } from '../core/clock';
-import { houseById } from '../data/compile';
+import { houseById, STREET } from '../data/compile';
 import { ITEMS } from '../data/items';
+import { trunkUse } from '../heist/rules';
+import { completion } from '../economy';
 import { contractById, SCORES } from '../economy/contracts';
 import type { UiIcon } from './icons';
 
@@ -73,20 +75,58 @@ export function nextWant(c: ContractDef, s: GameState) {
   return null;
 }
 export interface Objective { text: string; tone: 'normal' | 'warn' | 'danger' }
-export function objective(ctx: Pick<GameContext, 'state' | 'world'>): Objective {
-  const s = ctx.state, p = s.player, pol = s.police;
-  if (pol.phase === 'countdown') return { text: 'Get out before the police arrive', tone: 'danger' };
-  if (pol.phase === 'responding' || pol.phase === 'searching') return { text: pol.roadblock ? 'Road closed. Stay hidden until they leave' : p.vehicle ? 'Drive out through the east gate' : 'Reach the van, or stay hidden until they leave', tone: 'danger' };
-  if (s.carry) return { text: `Load the ${ITEMS[s.carry.item].name} into the van`, tone: 'warn' };
-  const lot = ctx.world.lotAt(p.x, p.z), list = s.contractsActive.map(contractById).filter((c): c is ContractDef => !!c);
-  list.sort((a, b) => +(b.houseId === lot?.id) - +(a.houseId === lot?.id));
-  for (const c of list) { const w = nextWant(c, s); if (w) return w === 'sports_car' ? { text: 'Drive the Rossa GT out through the east gate', tone: 'normal' } : { text: `Steal the ${ITEMS[w].name} from ${houseById[c.houseId].number}`, tone: 'normal' }; }
-  if (list.length && inHand(s).length) return { text: 'Drive out through the east gate to deliver', tone: 'normal' };
-  if (lot) {
-    const left = SCORES[lot.id].find((item) => !lot.loot.some((l) => l.item === item && (s.houses[lot.id].secured.includes(l.id) || s.houses[lot.id].lootTaken.includes(l.id))));
-    if (left) return { text: `The score here: ${ITEMS[left].name}`, tone: 'normal' };
+type GoalCtx = Pick<GameContext, 'state' | 'world' | 'heist'>;
+const activeContracts = (s: GameState) => s.contractsActive.map(contractById).filter((c): c is ContractDef => !!c);
+/** Score items of a house that are neither home nor on the way there. */
+const scoreLeft = (h: House, s: GameState) => { const st = s.houses[h.id], got = (id: string) => st.secured.includes(id) || st.lootTaken.includes(id); return SCORES[h.id].filter((item) => !h.loot.some((l) => l.item === item && got(l.id))); };
+/** Pack or trunk close to full: time to go. */
+export function loaded(ctx: GoalCtx): boolean {
+  const s = ctx.state, k = ctx.heist.pack, cap = ctx.heist.trunkCapacity('van'), used = trunkUse(s.vehicles.van.trunk);
+  return (k.maxSlots > 0 && k.slots >= k.maxSlots) || (k.maxWeight > 0 && k.weight >= k.maxWeight * 0.92) || (cap > 0 && used >= cap);
+}
+/** Where to work next: the marked house, else what a contract still needs, else the first unfinished house. */
+export function targetHouse(s: GameState): HouseId | null {
+  if (s.target) return s.target;
+  const c = activeContracts(s).find((q) => nextWant(q, s) !== null);
+  if (c) return c.houseId;
+  return (Object.keys(s.houses) as HouseId[]).find((h) => !s.houses[h].completed) ?? null;
+}
+export function objective(ctx: GoalCtx): Objective {
+  const s = ctx.state, p = s.player, pol = s.police, say = (text: string, tone: Objective['tone'] = 'normal') => ({ text, tone });
+  if (pol.phase === 'countdown') return say('Get out before the police arrive', 'danger');
+  if (pol.phase === 'responding' || pol.phase === 'searching') return say(pol.roadblock ? 'Road closed. Stay hidden until they leave' : p.vehicle ? 'Drive out through the east gate' : 'Reach the van, or stay hidden until they leave', 'danger');
+  if (s.carry) return say(`Load the ${ITEMS[s.carry.item].name} into the van`, 'warn');
+  if (p.vehicle === 'sports') return say('Drive the Rossa GT out through the east gate');
+  const lot = ctx.world.lotAt(p.x, p.z), list = activeContracts(s), id = lot?.id ?? targetHouse(s), away = inHand(s).length > 0;
+  if (loaded(ctx)) return say('Full load. Drive out through the east gate');
+  if (list.length && away && !s.target && !list.some((c) => nextWant(c, s) !== null)) return say('Drive out through the east gate to deliver');
+  if (id) {
+    const h = houseById[id], st = s.houses[id];
+    for (const c of list) if (c.houseId === id) { const w = nextWant(c, s); if (w) return say(w === 'sports_car' ? 'Find the keys and take the Rossa GT' : `Steal the ${ITEMS[w].name} from ${h.number}`); }
+    if (!st.completed) {
+      const left = scoreLeft(h, s);
+      if (left.length) return say(lot || st.secured.length ? `Steal the ${ITEMS[left[0]].name} from ${h.number}` : s.gear.includes('binoculars') && reconShare(h, st.recon) < 0.25 ? `Watch ${h.number} ${h.name} from the street` : `Break into ${h.number} ${h.name}`);
+      if (lot || !away) return say(`Take more from ${h.number}. ${Math.round(completion(h, [...new Set([...st.secured, ...st.lootTaken])]) * 100)}% done`);
+    } else if (!away) return say(lot ? 'Take what has been replaced here' : `Head for ${h.number} ${h.name}`);
   }
-  return { text: inHand(s).length ? 'Take more, or drive out through the east gate' : 'Case a house on Greenview Terrace', tone: 'normal' };
+  return say(away ? 'Take more, or drive out through the east gate' : 'Pick any house on Greenview Terrace');
+}
+
+export interface Guide { x: number; z: number; y: number; label: string; tone: 'normal' | 'warn' | 'danger' }
+/** The place the objective is about, or null when the player is already there. */
+export function guide(ctx: GoalCtx): Guide | null {
+  const s = ctx.state, p = s.player, pol = s.police, v = s.vehicles.van, urgent = pol.phase === 'countdown' || pol.phase === 'responding' ? 'danger' : 'normal';
+  if (pol.roadblock || pol.phase === 'searching' || pol.phase === 'leaving') return null;
+  const van = (label: string, tone: Guide['tone'], rear = false): Guide => ({ x: v.x - (rear ? Math.sin(v.yaw) * 3.3 : 0), z: v.z - (rear ? Math.cos(v.yaw) * 3.3 : 0), y: rear ? 1 : 2.4, label, tone }), gate: Guide = { x: STREET.gateX, z: 0, y: 1.6, label: 'Exit gate', tone: urgent };
+  if (urgent === 'danger' || p.vehicle === 'sports') return p.vehicle ? gate : van('Van', 'danger');
+  if (s.carry) return van('Van', 'warn', true);
+  if (loaded(ctx)) return p.vehicle ? gate : van('Van', 'normal');
+  const id = targetHouse(s), lot = ctx.world.lotAt(p.x, p.z);
+  if (!id || lot?.id === id) return null;
+  const c = activeContracts(s).some((q) => nextWant(q, s) !== null);
+  if (!s.target && activeContracts(s).length && !c && inHand(s).length) return p.vehicle ? gate : van('Van', 'normal');
+  const h = houseById[id], l = h.lot;
+  return { x: Math.max(l.x0 + 1, Math.min(l.x1 - 1, h.center.x)), z: Math.max(l.z0, Math.min(l.z1, 0)), y: 0.4, label: `${h.number} ${h.name}`, tone: 'normal' };
 }
 
 /** What would interrupt waiting right now, or null when it is safe. */

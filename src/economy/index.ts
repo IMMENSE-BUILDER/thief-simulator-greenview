@@ -4,9 +4,9 @@ import { hourOf } from '../core/clock';
 import { resetGame, resetRun, save } from '../core/state';
 import { ITEMS } from '../data/items';
 import { lootValue } from '../data/compile';
-import { CONTRACTS, contractById, dailyOrders, matchContract, SCORES, unlocked } from './contracts';
+import { CONTRACTS, contractById, dailyOrders, matchContract, SCORES, SHARE, unlocked } from './contracts';
 import { assignSlot, GEAR, gearById } from './gear';
-import { fineFor, pawnPrice, restock, returnToOwner } from './market';
+import { fineFor, pawnCap, pawnPrice, restock, returnToOwner } from './market';
 
 export const MAX_ACTIVE = 3;
 export interface RunSummary {
@@ -40,6 +40,9 @@ export interface Economy extends EconomyService, System {
 /** Share of a house's total loot value that ever reached the hideout, 0-1. */
 export const houseProgress = (h: GameContext['houses'][number], secured: readonly string[]) => h.loot.reduce((s, l) => s + (secured.includes(l.id) ? ITEMS[l.item].value : 0), 0) / lootValue(h);
 export const scoreDone = (h: GameContext['houses'][number], secured: readonly string[]) => SCORES[h.id].map((item) => ({ item, done: h.loot.some((l) => l.item === item && secured.includes(l.id)) }));
+export const houseDone = (h: GameContext['houses'][number], secured: readonly string[]) => scoreDone(h, secured).every((x) => x.done) && houseProgress(h, secured) >= SHARE[h.id];
+/** How far a house is from completed, 0-1: half for the score items, half for the share of its value. */
+export const completion = (h: GameContext['houses'][number], secured: readonly string[]) => { const k = scoreDone(h, secured); return (k.filter((x) => x.done).length / k.length + Math.min(1, houseProgress(h, secured) / SHARE[h.id])) / 2; };
 /** Absolute minute at which the clock next reads `hour`. */
 export const nextHour = (time: number, hour: number) => { const t = Math.floor(time / 1440) * 1440 + hour * 60; return t <= time ? t + 1440 : t; };
 
@@ -102,7 +105,7 @@ export function createEconomy(ctx: GameContext): Economy {
     get summary() { return summary; },
     get endingDue() { return endingDue; },
     has: (g) => s.gear.includes(g),
-    price: (i) => pawnPrice(i, s.time),
+    price: (i) => pawnPrice(i, s.time, pawnCap(s)),
 
     buy(id) {
       const g = gearById[id];
@@ -116,7 +119,7 @@ export function createEconomy(ctx: GameContext): Economy {
     sell(uids) {
       const items = s.stash.filter((i) => uids.includes(i.uid));
       if (!items.length) return 0;
-      const total = items.reduce((n, i) => n + pawnPrice(i, s.time), 0);
+      const total = items.reduce((n, i) => n + pawnPrice(i, s.time, pawnCap(s)), 0);
       s.stash = s.stash.filter((i) => !uids.includes(i.uid));
       s.cash += total; s.totalEarned += total;
       ctx.audio.play('cash');
@@ -160,14 +163,14 @@ export function createEconomy(ctx: GameContext): Economy {
           if (!st.secured.includes(i.lootId)) st.secured.push(i.lootId);
           st.takenAt[i.lootId] = s.time;
         }
-        if (def.category === 'cash') sum.cashFound += def.value; else { s.stash.push(i); sum.worth += pawnPrice(i, s.time); }
+        if (def.category === 'cash') sum.cashFound += def.value; else { s.stash.push(i); sum.worth += pawnPrice(i, s.time, pawnCap(s)); }
       }
       s.cash += sum.cashFound; s.totalEarned += sum.cashFound;
       clearHands();
       for (const h of ctx.houses) {
-        // Decided here alone: a house is complete once its score items have reached the hideout.
+        // Decided here alone: a house is complete once its score items and enough of the rest have reached the hideout.
         const st = s.houses[h.id], before = doneBefore.has(h.id);
-        st.completed = before || scoreDone(h, st.secured).every((x) => x.done);
+        st.completed = before || houseDone(h, st.secured);
         if (st.completed && !before) sum.completed.push(h.id);
       }
       if (s.houses.h106.completed && !s.ending) endingDue = true;

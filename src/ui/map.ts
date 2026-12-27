@@ -3,7 +3,7 @@ import type { House } from '../core/types';
 import { hourOf } from '../core/clock';
 import { STREET } from '../data/compile';
 import { contractById } from '../economy/contracts';
-import { blockIndex, isKnown, watching } from './logic';
+import { blockIndex, isKnown, watching, targetHouse } from './logic';
 
 const PX = 10, B = STREET.bounds;
 let base: HTMLCanvasElement | null = null;
@@ -54,6 +54,9 @@ export function drawMap(g: CanvasRenderingContext2D, ctx: GameContext, v: MapVie
 
   const targets = new Set(s.contractsActive.map((id) => contractById(id)?.houseId));
   for (const h of ctx.houses) if (targets.has(h.id) || h === hover) { g.strokeStyle = h === hover ? 'rgba(169,220,240,.95)' : 'rgba(240,196,92,.8)'; g.lineWidth = (2 * u) / v.scale; g.strokeRect(h.lot.x0, h.lot.z0, h.lot.x1 - h.lot.x0, h.lot.z1 - h.lot.z0); }
+
+  const aim = s.mode === 'playing' ? targetHouse(s) : null;
+  if (aim) { const l = ctx.houses.find((h) => h.id === aim)!.lot, d = (6 * u) / v.scale; g.save(); g.setLineDash([d, d * 0.6]); g.lineDashOffset = -time * d * 0.5; g.strokeStyle = '#a9dcf0'; g.lineWidth = (2.6 * u) / v.scale; g.strokeRect(l.x0 + 1, l.z0 + 1, l.x1 - l.x0 - 2, l.z1 - l.z0 - 2); g.restore(); }
 
   const cone = (x: number, z: number, yaw: number, fov: number, range: number, fill: string) => { g.fillStyle = fill; g.beginPath(); g.moveTo(x, z); g.arc(x, z, range, Math.PI / 2 - yaw - fov / 2, Math.PI / 2 - yaw + fov / 2); g.closePath(); g.fill(); };
   for (const c of ctx.ai.cctv) {

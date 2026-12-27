@@ -1,5 +1,5 @@
 import type { House, HouseId } from '../../core/types';
-import { houseProgress } from '../../economy';
+import { completion } from '../../economy';
 import { contractById } from '../../economy/contracts';
 import { esc, plural } from '../dom';
 import { icon } from '../icons';
@@ -12,12 +12,12 @@ export function createMapPanel({ ctx }: PanelCtx, openHouse: (id: HouseId) => vo
   let v: MapView | null = null, hover: House | null = null, sel: House | null = null, t = 0;
   const card = (h: House) => {
     const st = ctx.state.houses[h.id], sec = security(h, st.securityKnown), want = ctx.state.contractsActive.map(contractById).filter((c) => c?.houseId === h.id);
-    return `<h2>${h.number} ${esc(h.name)}</h2><p>${esc(h.blurb)}</p><dl><dt>Routine known</dt><dd>${Math.round(reconShare(h, st.recon) * 100)}%</dd><dt>Security found</dt><dd>${sec.filter((x) => x.known).length} of ${sec.length}</dd><dt>Residents</dt><dd>${h.residents.length}</dd><dt>Taken</dt><dd>${Math.round(houseProgress(h, st.secured) * 100)}%</dd></dl>${want.length ? `<p class="gold">${icon('contract')} ${plural(want.length, 'active contract')}</p>` : ''}<button class="btn" data-act="notes:${h.id}">Open notes</button>`;
+    return `<h2>${h.number} ${esc(h.name)}</h2><p>${esc(h.blurb)}</p><dl><dt>Routine known</dt><dd>${Math.round(reconShare(h, st.recon) * 100)}%</dd><dt>Security found</dt><dd>${sec.filter((x) => x.known).length} of ${sec.length}</dd><dt>Residents</dt><dd>${h.residents.length}</dd><dt>Taken</dt><dd>${Math.round(completion(h, st.secured) * 100)}%</dd></dl>${want.length ? `<p class="gold">${icon('contract')} ${plural(want.length, 'active contract')}</p>` : ''}<div class="acts2"><button class="btn ${ctx.state.target === h.id ? 'on' : 'primary'}" data-act="target:${h.id}">${icon('map')}${ctx.state.target === h.id ? 'Unmark' : 'Mark as target'}</button><button class="btn" data-act="notes:${h.id}">Notes</button></div>`;
   };
   const clampView = (f: { w: number; h: number }) => { if (!v) return; const min = f.w / 236; v.scale = Math.min(26, Math.max(min, v.scale)); v.cx = Math.max(-118, Math.min(118, v.cx)); v.cz = Math.max(-46, Math.min(46, v.cz)); };
   return {
     render(host) {
-      host.innerHTML = `<div class="mapbox"><canvas></canvas><aside class="glass mcard off"></aside><div class="glass mlegend"><span><i style="background:#fff"></i>You</span><span><i style="background:#8fd694"></i>Van</span><span><i style="background:#d9e4ec"></i>Resident, routine known</span><span><i style="background:#e79a5b"></i>Guard</span><span><i style="background:#f0574a"></i>Camera</span><span><i style="background:#7fb0ff"></i>Police</span><span><i class="sq"></i>Contract</span></div><div class="mhint">Drag to move, wheel to zoom</div></div>`;
+      host.innerHTML = `<div class="mapbox"><canvas></canvas><aside class="glass mcard off"></aside><div class="glass mlegend"><span><i style="background:#fff"></i>You</span><span><i style="background:#8fd694"></i>Van</span><span><i style="background:#d9e4ec"></i>Resident, routine known</span><span><i style="background:#e79a5b"></i>Guard</span><span><i style="background:#f0574a"></i>Camera</span><span><i style="background:#7fb0ff"></i>Police</span><span><i class="sq"></i>Contract</span><span><i class="sq t"></i>Target</span></div><div class="mhint">Drag to move, wheel to zoom</div></div>`;
       const c = host.querySelector('canvas')!, aside = host.querySelector<HTMLElement>('.mcard')!;
       v = null; hover = null;
       const at = (e: PointerEvent | WheelEvent) => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -31,7 +31,10 @@ export function createMapPanel({ ctx }: PanelCtx, openHouse: (id: HouseId) => vo
       c.addEventListener('pointerup', (e) => { if (drag && drag.moved < 5 && v) { sel = find(e); aside.classList.toggle('off', !sel); if (sel) { aside.innerHTML = card(sel); ctx.audio.play('ui_click'); } } drag = null; });
       c.addEventListener('wheel', (e) => { if (!v) return; const q = at(e), a = toWorld(v, q.x, q.y); v.scale *= Math.exp(-e.deltaY * 0.0012); clampView(v); const b = toWorld(v, q.x, q.y); v.cx += a.x - b.x; v.cz += a.z - b.z; clampView(v); e.preventDefault(); }, { passive: false });
     },
-    act(act, arg) { if (act === 'notes') openHouse(arg as HouseId); },
+    act(act, arg, host) {
+      if (act === 'notes') openHouse(arg as HouseId);
+      if (act === 'target') { ctx.state.target = ctx.state.target === arg ? null : (arg as HouseId); if (sel) host.querySelector('.mcard')!.innerHTML = card(sel); }
+    },
     update(host, dt) {
       t += dt;
       const f = fit(host.querySelector('canvas')!);
