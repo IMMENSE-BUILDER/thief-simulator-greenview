@@ -7,7 +7,7 @@ import { itemGeometry, propScale, variantOf } from './props/items';
 import { heistMaterial } from './vehicles/models';
 
 /** One item of a batch, listed in `userData.parts` so the view can hide it with the wall it hangs on. */
-export interface BatchPart { name: string; position: THREE.Vector3; cut(off: boolean): void }
+export interface BatchPart { name: string; /** Where it hangs, unmoved when a picture swings aside. */ position: THREE.Vector3; cut(off: boolean): void }
 interface Entry { loot: Loot; seat: Seat; mesh: THREE.Mesh; holder: Furniture | null; /** Painting that hides a safe: swings on its left edge. */ frame: Furniture | null; swing: number; small: boolean; shown: boolean; batch: THREE.BatchedMesh; slot: number; /** Its wall is lowered by the cutaway. */ cut: boolean }
 export interface LootView {
   /** Current reach point; follows a painting that has been swung aside. */
@@ -55,7 +55,7 @@ export function createLoot(ctx: GameContext): LootView {
     // Bounds cover every item, shown or not, plus the reach of a picture swinging on its hinge.
     b.computeBoundingBox(); b.computeBoundingSphere(); b.boundingSphere!.radius += 1;
     for (const e of list) b.setVisibleAt(e.slot, false);
-    b.userData.parts = list.map((e): BatchPart => ({ name: e.loot.id, position: e.mesh.position, cut: (off) => { e.cut = off; e.batch.setVisibleAt(e.slot, e.shown && !off); } }));
+    b.userData.parts = list.map((e): BatchPart => ({ name: e.loot.id, position: e.mesh.position.clone(), cut: (off) => { e.cut = off; e.batch.setVisibleAt(e.slot, e.shown && !off); } }));
     b.visible = false; left.set(b, 0); groupFor(list[0].loot.houseId, list[0].loot.level).add(b);
   }
 
