@@ -2,7 +2,7 @@ import { HEAD_Y, SILL_Y, STORY_H, WALL_T, type AlarmDef, type BreakerDef, type F
 import type { Builder } from './builder';
 import { largestRects, minusRect, type HouseSlots } from './cutaway';
 import type { MatId } from './materials';
-import { chimney, crossGable, flat, gable, hip, type RoofStyle } from './roofs';
+import { chimney, crossGable, crossHip, dormer, flat, gable, hip, lookout, type RoofStyle } from './roofs';
 import { NO_CLIP, type RoomTable, type Slots } from './slots';
 import { hash2, rng, signRow, type SignText } from './textures';
 
@@ -13,7 +13,7 @@ export interface OpeningParts {
   leaves: { slot: number; angle?: number; offset?: V3 }[];
   intact: number | null; cut: number | null; broken: number | null;
 }
-export interface Mounts { climbLeaves: { x: number; y: number; z: number; s: number }[]; flowers: { x: number; z: number; c: number }[]; hedges: FencePiece[] }
+export interface Mounts { climbLeaves: { x: number; y: number; z: number; s: number; slot: number }[]; flowers: { x: number; z: number; c: number }[]; hedges: FencePiece[] }
 export interface BuiltHouse {
   slots: HouseSlots;
   openings: OpeningParts[];
@@ -31,15 +31,15 @@ interface Look {
   /** Cross gables on the front: [local x, width]. */
   gables: [number, number][];
   porch: 'cottage' | 'hood' | 'slab' | 'timber' | 'arcade' | 'portico';
-  shutters?: number; chimney?: [number, number, MatId, number]; garage: number; quoins?: number; frame: number; solar?: boolean; muntins: number; skylights?: [number, number][];
+  shutters?: number; chimney?: [number, number, MatId, number]; garage: number; quoins?: number; frame: number; solar?: boolean; /** Hipped bays on the front and back: [local x, width, side]. */ bays?: [number, number, 1 | -1][]; /** Dormers: [local x, side]. */ dormers?: [number, 1 | -1][]; tower?: [number, number]; muntins: number; skylights?: [number, number][];
 }
 const LOOKS: Record<House['id'], Look> = {
   h101: { roof: 'shingle', pitch: 0.56, over: 0.55, wing: 'gable', gables: [[-4.4, 5], [4, 3.6]], porch: 'cottage', shutters: 0x44584f, chimney: [3.4, -2.6, 'brick', 0x8e5a48], garage: 0xe6e2d8, frame: 0xf0ede4, muntins: 2 },
   h102: { roof: 'shingle', pitch: 0.5, over: 0.5, wing: 'gable', gables: [[-5.4, 6.4], [6.4, 4.6]], porch: 'hood', shutters: 0x2b3a44, chimney: [-1, -3.4, 'brick', 0x7d4a3c], garage: 0xd6d2c6, frame: 0xe8e4d9, muntins: 2 },
-  h103: { upper: ['wood', 0x9a6a42], roof: 'metal', pitch: 0.36, over: 0.65, wing: 'flat', gables: [], porch: 'slab', garage: 0x3a4148, frame: 0x24282d, solar: true, muntins: 0, skylights: [[5, 2.6], [-6.4, -3.2]] },
+  h103: { upper: ['wood', 0x9a6a42], roof: 'sheet', pitch: 0.36, over: 0.65, wing: 'flat', gables: [], porch: 'slab', garage: 0x3a4148, frame: 0x24282d, solar: true, muntins: 0, skylights: [[5, 2.6], [-6.4, -3.2]] },
   h104: { upper: ['stucco', 0xc3b392], roof: 'slate', pitch: 0.72, over: 0.45, wing: 'gable', gables: [[-5, 5.4], [6, 3.8]], porch: 'timber', chimney: [-2.4, -4.4, 'stone', 0x8b8274], garage: 0x4a3325, frame: 0x3b2c20, muntins: 3 },
-  h105: { roof: 'barreltile', pitch: 0.4, over: 0.7, hip: true, wing: 'hip', gables: [], porch: 'arcade', garage: 0x2e3236, frame: 0x2a2d31, muntins: 0, chimney: [-10, -5, 'stucco', 0xc8bda8] },
-  h106: { roof: 'slate', pitch: 0.52, over: 0.6, hip: true, wing: 'hip', gables: [[-11, 7], [10.2, 7]], porch: 'portico', quoins: 0xd9d2c2, chimney: [-15.6, 4.5, 'stone', 0xb0a797], garage: 0x2b2420, frame: 0xe4dece, muntins: 3 },
+  h105: { roof: 'barreltile', pitch: 0.4, over: 0.7, hip: true, wing: 'hip', gables: [], porch: 'arcade', garage: 0x2e3236, frame: 0x2a2d31, muntins: 0, bays: [[-8.4, 5.6, 1], [8.2, 5.2, 1], [-8, 5.4, -1], [6.6, 6.4, -1]], tower: [0.4, 3.2], chimney: [-10, -5, 'stucco', 0xc8bda8] },
+  h106: { roof: 'slate', pitch: 0.52, over: 0.6, hip: true, wing: 'hip', gables: [[-11, 7], [10.2, 7]], porch: 'portico', quoins: 0xd9d2c2, chimney: [-15.6, 4.5, 'stone', 0xb0a797], garage: 0x2b2420, frame: 0xe4dece, muntins: 3, dormers: [[-5.4, 1], [4.8, 1], [-12.4, -1], [-6.2, -1], [0, -1], [6.2, -1], [12.4, -1]] },
 };
 const FLOOR: Record<Room['floor'], [MatId, number]> = {
   hardwood: ['hardwood', 0x9a6a40], carpet: ['carpet', 0xa79c8c], tile: ['tile', 0xd4d1c8], concrete: ['concrete', 0xa3a19b], grass: ['lawn', 0x5a7a3c], asphalt: ['asphalt', 0x4a4d50], gravel: ['gravel', 0xb0a794], dirt: ['dirt', 0x5a4433],
@@ -55,10 +55,13 @@ export const outwardYaw = (h: House, o: Opening): number => {
   return o.axis === 'x' ? (plus ? 0 : Math.PI) : plus ? Math.PI / 2 : -Math.PI / 2;
 };
 
+/** Rooms worth panelling: big ones where people are received. */
+const isGrand = (r: Room) => ['hall', 'gallery', 'library', 'living', 'dining', 'theater'].includes(r.kind) && (r.x1 - r.x0) * (r.z1 - r.z0) > 40;
+
 export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable): BuiltHouse {
   const L = LOOKS[h.id], S = h.style, q = (h.quarter * Math.PI) / 2, rand = rng(h.center.x * 31 + 7);
   const roomById = new Map(h.rooms.map((r) => [r.id, r]));
-  const hs: HouseSlots = { house: h, top: 0, roof: slots.alloc(), lowRoof: slots.alloc(), level: [slots.alloc(), slots.alloc()], walls: [], followers: [] };
+  const hs: HouseSlots = { house: h, top: 0, roof: slots.alloc(), lowRoof: slots.alloc(), level: [slots.alloc(), slots.alloc()], hung: [slots.alloc(), slots.alloc()], walls: [], followers: [] };
   const built: BuiltHouse = { slots: hs, openings: [], lamps: [], breakers: [], alarm: null, mounts: { climbLeaves: [], flowers: [], hedges: h.fences.filter((f) => f.kind === 'hedge') } };
   const skin = (level: number): [MatId, number] => (level === 1 && L.upper ? L.upper : [S.wall, S.color]);
   const local = (r: Rect): Rect => { const c = Math.round(Math.cos(q)), s = Math.round(Math.sin(q)); const f = (x: number, z: number) => { const dx = x - h.center.x, dz = z - h.center.z; return [dx * c - dz * s, dx * s + dz * c]; }; const [ax, az] = f(r.x0, r.z0), [bx, bz] = f(r.x1, r.z1); return { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) }; };
@@ -93,6 +96,18 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
       if (h.difficulty >= 4) b.use('stucco', S.trim === 0x2c2f33 ? S.color : S.trim).lathe(px, 0, pz, [[0, 0], [0.2, 0], [0.2, 0.12], [0.14, 0.18], [0.12, 2.5], [0.18, 2.62], [0.2, 2.76], [0, 2.76]], 14);
       else b.use('wood', S.trim).box(px, 0, pz, 0.16, 2.76, 0.16);
     }
+  }
+
+  // Large rooms get an inlaid border on the floor and a chandelier where their light hangs.
+  for (const r of h.rooms) if (isGrand(r)) {
+    const y = r.level * STORY_H, X0 = r.x0 + 0.62, X1 = r.x1 - 0.62, Z0 = r.z0 + 0.62, Z1 = r.z1 - 0.62, lamp = h.lights.find((l) => l.roomId === r.id); b.chunk = `in${r.level}`; b.slot = hs.level[r.level]; b.room = rooms.of(r.id);
+    if (r.floor !== 'carpet' && !h.stairs.some((s) => s.x0 < r.x1 && s.x1 > r.x0 && s.z0 < r.z1 && s.z1 > r.z0)) for (const [i, w] of [[0, 0.16], [0.26, 0.05]]) { b.use(r.floor === 'tile' ? 'marble' : 'hardwood', r.floor === 'tile' ? 0x4a4238 : 0x3d2415); const x0 = X0 + i, x1 = X1 - i, z0 = Z0 + i, z1 = Z1 - i, q = (a: number, c: number, e: number, f: number) => b.quad([a, y + 0.005, f], [c, y + 0.005, f], [c, y + 0.005, e], [a, y + 0.005, e]); q(x0, x1, z0, z0 + w); q(x0, x1, z1 - w, z1); q(x0, x0 + w, z0, z1); q(x1 - w, x1, z0, z1); }
+    if (lamp && !h.stairs.some((q) => lamp.x > q.x0 - 0.7 && lamp.x < q.x1 + 0.7 && lamp.z > q.z0 - 0.7 && lamp.z < q.z1 + 0.7) && (r.x1 - r.x0) * (r.z1 - r.z0) > 48) b.at(lamp.x, y, lamp.z, 0.3, () => {
+      b.slot = hs.hung![r.level]; b.casts = false; const big = (r.x1 - r.x0) * (r.z1 - r.z0) > 85, R = big ? 0.62 : 0.46; b.use('chrome', 0xc09a55).bar([0, 2.2, 0], [0, 2.69, 0], 0.014, 6).lathe(0, 1.98, 0, [[0, 0], [0.05, 0.02], [0.09, 0.1], [0.04, 0.2], [0.03, 0.26]], 12);
+      for (let i = 0; i < (big ? 8 : 6); i++) { const a = (i / (big ? 8 : 6)) * 6.2832, cx = Math.cos(a), cz = Math.sin(a); b.use('chrome', 0xc09a55).bar([cx * 0.04, 2.08, cz * 0.04], [cx * R * 0.6, 2.0, cz * R * 0.6], 0.013, 5).bar([cx * R * 0.6, 2.0, cz * R * 0.6], [cx * R, 2.12, cz * R], 0.013, 5).cyl(cx * R, 2.12, cz * R, 0.035, 0.02, 8); b.use('paint', 0xf0e9d8).cyl(cx * R, 2.14, cz * R, 0.014, 0.09, 6); b.use('lamp', 0xffdca0).ball(cx * R, 2.265, cz * R, 0.026, 0.042, 0.026, 8); }
+      b.casts = true;
+    });
+    b.chunk = 'shell';
   }
 
   // ------------------------------------------------------------ walls and openings
@@ -135,7 +150,13 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     // Skirting inside, plinth, corner trim and storey band outside.
     const strip = (a: number, c: number, side: number, y: number, hgt: number, t: number) => { if (c - a < 0.02) return; const m = (a + c) / 2, off = side * (ht + t / 2); if (w.axis === 'x') b.box(m, y, w.c + off, c - a, hgt, t); else b.box(w.c + off, y, m, t, hgt, c - a); };
     const eRoom = (r: Room | undefined, ok: boolean, side: number) => {
-      if (ok && r!.kind !== 'garage' && r!.kind !== 'vault' && r!.kind !== 'bath') { b.chunk = `in${w.level}`; b.room = rooms.of(r!.id); b.use('paint', r!.kind === 'library' ? 0x4d3423 : 0xe6e1d6); for (const [a, c] of base) strip(Math.max(a, w.a0 + ht), Math.min(c, w.a1 - ht), side, y0, 0.13, 0.022); b.chunk = 'shell'; }
+      if (ok && r!.kind !== 'garage' && r!.kind !== 'vault' && r!.kind !== 'bath') { b.chunk = `in${w.level}`; b.room = rooms.of(r!.id); const dark = r!.kind === 'library' || (h.difficulty === 5 && r!.kind === 'gallery'), wood = dark ? 0x4d3423 : 0xe6e1d6; b.use('paint', wood); for (const [a, c] of base) strip(Math.max(a, w.a0 + ht), Math.min(c, w.a1 - ht), side, y0, 0.13, 0.022);
+        if (isGrand(r!)) {
+          // Panelled dado with a rail, and a cornice under the ceiling line.
+          b.casts = false; for (const [a0, c0] of base) { const a = Math.max(a0, w.a0 + ht), c = Math.min(c0, w.a1 - ht); if (c - a < 0.12) continue; b.use('paint', dark ? 0x5a3c28 : 0xd9d3c6); strip(a, c, side, y0 + 0.13, 0.7, 0.01); b.use('paint', wood); strip(a, c, side, y0 + 0.83, 0.055, 0.04); strip(a, c, side, y0 + 0.13, 0.07, 0.024); strip(a, c, side, y0 + 0.75, 0.08, 0.024); const n = Math.max(1, Math.round((c - a) / 0.85)); for (let i = 0; i <= n; i++) { const p = a + ((c - a) * i) / n; strip(Math.max(a, p - 0.045), Math.min(c, p + 0.045), side, y0 + 0.13, 0.7, 0.024); } }
+          strip(w.a0 + ht, w.a1 - ht, side, y0 + 2.5, 0.07, 0.03); strip(w.a0 + ht, w.a1 - ht, side, y0 + 2.57, 0.1, 0.055); b.casts = true;
+        }
+        b.chunk = 'shell'; }
       if (!ok) {
         b.room = 0;
         if (w.level === 0) { b.use(S.wall === 'siding' ? 'brick' : 'concrete', S.wall === 'siding' ? 0x7d6a60 : 0x918b80); for (const [a, c] of base) strip(a - (a === lo ? 0.03 : 0), c + (c === hi ? 0.03 : 0), side, 0, 0.36, 0.03); }
@@ -145,6 +166,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
           b.use('wood', 0x46321f); strip(lo - 0.03, hi + 0.03, side, y0 + 2.82, 0.16, 0.035); strip(lo, hi, side, y0 + 0.8, 0.12, 0.03);
           for (let p = lo + 0.08; p <= hi; p += 1.45) if (!w.openings.some((o) => { const [a, c] = span(o); return p > a - 0.2 && p < c + 0.2; })) strip(p - 0.07, p + 0.07, side, y0 + 0.09, 2.75, 0.035);
         }
+        dress(w, lo, hi, side, y0, strip, span);
         for (const [e, sg] of [[lo, 1], [hi, -1]] as const) {
           const corner = !h.walls.some((o) => o !== w && o.level === w.level && o.axis === w.axis && Math.abs(o.c - w.c) < 0.01 && (Math.abs(o.a0 - w.a1) < 0.01 || Math.abs(o.a1 - w.a0) < 0.01) && (sg > 0 ? o.a1 < w.a0 + 0.1 : o.a0 > w.a1 - 0.1) && o.kind === 'exterior');
           if (!corner) continue;
@@ -157,6 +179,38 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     for (const o of w.openings) built.openings.push(opening(o, wi, y0));
   });
   for (const o of h.openings) if (o.kind === 'gate') built.openings.push(gate(o));
+
+  /** Breaks up long blank stretches of outside wall the way each house would. */
+  function dress(w: WallPiece, lo: number, hi: number, side: number, y0: number, strip: (a: number, c: number, side: number, y: number, h: number, t: number) => void, span: (o: Opening) => [number, number]) {
+    const cuts = w.openings.map(span).sort((p, r) => p[0] - r[0]); let at = lo; const free: [number, number][] = []; for (const [a, c] of [...cuts, [hi, hi] as [number, number]]) { if (a - at > 1.7) free.push([at, a]); at = c; }
+    const stone = S.wall === 'stone', fancy = S.wall === 'stucco' || h.id === 'h106', seed = Math.round(w.c * 7 + lo * 3 + w.level * 11);
+    if (fancy) {
+      const trim = h.id === 'h106' ? S.trim : 0xded3bd, mat: MatId = h.id === 'h106' ? 'concrete' : 'stucco';
+      b.use(mat, trim); if (w.level === h.stories - 1) { strip(lo - 0.05, hi + 0.05, side, y0 + 2.72, 0.2, 0.07); strip(lo - 0.09, hi + 0.09, side, y0 + 2.88, 0.1, 0.13); }
+      for (const [a, c] of free) {
+        const n = Math.max(1, Math.round((c - a) / 3.1)), bw = (c - a) / n;
+        for (let i = 0; i < n; i++) {
+          const m = a + (i + 0.5) * bw, hw = Math.min(0.62, bw / 2 - 0.45), base = y0 + (w.level ? 0.75 : 0.85), top = y0 + (w.level ? 1.95 : 2.1);
+          b.use(mat, trim); if (i || a > lo + 0.1) { const p = a + i * bw; strip(p - 0.17, p + 0.17, side, y0 + 0.3, 2.4, 0.07); strip(p - 0.22, p + 0.22, side, y0 + 0.3, 0.16, 0.1); strip(p - 0.23, p + 0.23, side, y0 + 2.52, 0.18, 0.11); }
+          if (hw < 0.3) continue;
+          // A blind arched window: recessed panel, moulded frame and sill, some with a grille of vine.
+          b.use('stucco', h.id === 'h106' ? 0x6f6a60 : 0x9d8f78); strip(m - hw, m + hw, side, base, top - base, 0.012); for (let k = 0; k < 6; k++) { const q = (k + 0.5) / 6, r2 = hw * Math.sqrt(1 - q * q); strip(m - r2, m + r2, side, top + (k * hw * 0.8) / 6, (hw * 0.8) / 6, 0.012); }
+          b.use(mat, trim); for (const e of [-1, 1]) strip(m + e * (hw + 0.05) - 0.06, m + e * (hw + 0.05) + 0.06, side, base, top - base, 0.06); strip(m - hw - 0.2, m + hw + 0.2, side, base - 0.1, 0.1, 0.13);
+          for (let k = 0; k < 9; k++) { const t0 = (k / 9) * Math.PI, x = m + Math.cos(t0 + 0.17) * (hw + 0.05), y = top + Math.sin(t0 + 0.17) * (hw + 0.05) * 0.8; strip(x - 0.075, x + 0.075, side, y - 0.06, 0.13, 0.06); }
+          if ((seed + i) % 3 === 0 && w.level === 0) for (let k = 0; k < 26; k++) { const x = m + (rand() - 0.5) * (hw * 2 + 0.7), y = 0.1 + rand() * rand() * 2.6, off = side * (WALL_T / 2 + 0.1); built.mounts.climbLeaves.push(w.axis === 'x' ? { x, y, z: w.c + off, s: 0.2 + rand() * 0.2, slot: b.slot } : { x: w.c + off, y, z: x, s: 0.2 + rand() * 0.2, slot: b.slot }); }
+        }
+      }
+      return;
+    }
+    for (const [i, [a, c]] of free.entries()) {
+      const kind = (seed + i * 2 + 40) % 4, m = (a + c) / 2;
+      if (w.level === 1) { if (c - a > 3 && L.upper?.[0] !== 'stucco') { b.use('paint', S.trim); strip(m - 0.32, m + 0.32, side, y0 + 1.5, 0.52, 0.035); b.use('paint', 0x4d5257); for (let k = 0; k < 5; k++) strip(m - 0.25, m + 0.25, side, y0 + 1.57 + k * 0.08, 0.045, 0.05); } continue; }
+      if (kind === 0) { b.use('metal', 0x8d959a); strip(m - 0.16, m + 0.16, side, 1.1, 0.42, 0.12); strip(m - 0.02, m + 0.02, side, 0, 1.1, 0.05); b.use('gloss', 0x9fb0b8); strip(m - 0.09, m + 0.09, side, 1.28, 0.18, 0.16); b.use('metal', 0x7a8186); strip(m + 0.2, m + 0.24, side, 0.3, 2.4, 0.05); }
+      else if (kind === 1) { b.use('paint', 0x3f6b4a); for (let k = 0; k < 4; k++) strip(m - 0.2 + k * 0.03, m + 0.2 - k * 0.03, side, 0.75 + k * 0.07, 0.045, 0.16 - k * 0.02); b.use('metal', 0x8d959a); strip(m - 0.03, m + 0.03, side, 0.55, 0.2, 0.08); }
+      else if (kind === 2 || stone) for (let k = 0; k < 40; k++) { const x = m + (rand() - 0.5) * Math.min(2.6, c - a - 0.4), y = 0.05 + rand() * rand() * 2.7, off = side * (WALL_T / 2 + 0.09); built.mounts.climbLeaves.push(w.axis === 'x' ? { x, y, z: w.c + off, s: 0.2 + rand() * 0.22, slot: b.slot } : { x: w.c + off, y, z: x, s: 0.2 + rand() * 0.22, slot: b.slot }); }
+      if (c - a > 4.5) { b.use('paint', S.trim); strip(c - 0.34, c - 0.26, side, 0.3, 2.6, 0.08); }
+    }
+  }
 
   function follow(wall: number, level: 0 | 1, pivot?: V3, axis?: 0 | 1 | 2, max?: number): number { const s = slots.alloc(pivot, axis); hs.followers.push({ slot: s, wall, level, max }); return s; }
 
@@ -347,6 +401,9 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     const M = main[0], my = h.stories * STORY_H, big = Math.min(M.x1 - M.x0, M.z1 - M.z0) + WALL_T;
     b.slot = hs.roof; const rise = roofOver(M, my, L.hip ? 'hip' : 'gable', rs); hs.top = my + rise + 0.5;
     for (const [x, w] of L.gables) b.at(x, my, M.z1 + WALL_T / 2, 0, () => crossGable(b, { ...rs, wall: skin(h.stories - 1)[0] }, w, Math.min(big / 2, w / 2 + 0.6), rise));
+    for (const [x, w, sd] of L.bays ?? []) b.at(x, my, sd > 0 ? M.z1 + WALL_T / 2 : M.z0 - WALL_T / 2, sd > 0 ? 0 : Math.PI, () => crossHip(b, rs, w, w / 2 + 1.4, 0.55));
+    for (const [x, sd] of L.dormers ?? []) { const zz = sd > 0 ? M.z1 - 1.5 : M.z0 + 1.5; b.at(x, my + rise * (1.5 / (big / 2)) + 0.16, zz, sd > 0 ? 0 : Math.PI, () => dormer(b, { ...rs, wall: 'stucco', wallColor: 0xb9b2a4 }, 1.7, 1.25, L.pitch, 3)); }
+    if (L.tower) b.at(L.tower[0], my + rise - 0.25, (M.z0 + M.z1) / 2, 0, () => { hs.top = Math.max(hs.top, my + rise + lookout(b, rs, L.tower![1], 1.5) + 0.3); });
     if (L.chimney) { const [x, z, m, c] = L.chimney; chimney(b, x, z, my + 0.1, my + rise + 0.75, m, c); hs.top = Math.max(hs.top, my + rise + 1.4); }
     const roofY = (z: number) => my + rise * (1 - Math.abs(z - (M.z0 + M.z1) / 2) / (big / 2)), pitch = Math.atan(rise / (big / 2)), mid = (M.z0 + M.z1) / 2;
     if (L.solar) for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { const z = mid + 1.7 + j * 1.8; b.tilt(-7.4 + i * 1.12, roofY(z) + 0.24, z, pitch, 0, 0, () => { b.use('metal', 0xaab0b5).box(0, 0, 0, 1.06, 0.045, 1.66); b.use('gloss', 0x0e1a30).box(0, 0.035, 0, 1.0, 0.02, 1.6); b.use('paint', 0x5f6f86); for (let k = 1; k < 4; k++) b.box(-0.5 + k * 0.25, 0.056, 0, 0.008, 0.002, 1.6); for (let k = 1; k < 6; k++) b.box(0, 0.056, -0.8 + (k * 1.6) / 6, 1, 0.002, 0.008); }); }
@@ -368,7 +425,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     b.room = 0; const w = o.width, z = WALL_T / 2, front = isFront(outwardYaw(h, o));
     b.slot = hs.level[0]; b.use('fabric', front ? 0x5b4632 : 0x4a4d4a).box(0, 0.008, z + 0.42, w * 0.8, 0.018, 0.5, 0.006);
     b.slot = hs.lowRoof;
-    if (!front) { b.use('paint', S.trim).box(0, 2.42, z + 0.42, w + 0.7, 0.07, 0.86); b.use(L.roof === 'metal' ? 'metal' : 'shingle', S.roof).tilt(0, 2.5, z + 0.42, 0.12, 0, 0, () => b.box(0, 0, 0, w + 0.78, 0.05, 0.94)); for (const sx of [-1, 1]) b.use('wood', S.trim).bar([sx * (w / 2 + 0.25), 2.4, z + 0.72], [sx * (w / 2 + 0.25), 1.95, z], 0.03, 5); return; }
+    if (!front) { b.use('paint', S.trim).box(0, 2.42, z + 0.42, w + 0.7, 0.07, 0.86); b.use(L.roof === 'sheet' ? 'sheet' : 'shingle', S.roof).tilt(0, 2.5, z + 0.42, 0.12, 0, 0, () => b.box(0, 0, 0, w + 0.78, 0.05, 0.94)); for (const sx of [-1, 1]) b.use('wood', S.trim).bar([sx * (w / 2 + 0.25), 2.4, z + 0.72], [sx * (w / 2 + 0.25), 1.95, z], 0.03, 5); return; }
     if (L.porch === 'portico') b.slot = hs.portico = slots.alloc();
     porch(b, L.porch, w, z, rs, S);
     if (o === firstFront) {
@@ -389,7 +446,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
   for (const c of h.climbs) {
     const dx = c.top.x - c.bottom.x, dz = c.top.z - c.bottom.z, l = Math.hypot(dx, dz) || 1, yaw = Math.atan2(dx, dz), px = c.bottom.x + (dx / l) * 0.62, pz = c.bottom.z + (dz / l) * 0.62; b.room = 0; b.slot = 0;
     b.at(px, 0, pz, yaw, () => { b.use('wood', 0x8a7458); for (let i = 0; i <= 5; i++) b.box(-0.6 + i * 0.24, 0, 0, 0.035, 3.05, 0.03); for (let i = 0; i <= 12; i++) b.box(0, 0.12 + i * 0.24, -0.03, 1.28, 0.03, 0.03); for (const sx of [-1, 1]) b.box(sx * 0.64, 0, 0, 0.07, 3.12, 0.07); });
-    for (let i = 0; i < 46; i++) { const t = rand(), a = (rand() - 0.5) * 1.3 * (1 - t * 0.3), p = b.at(px, 0, pz, yaw, () => { const v = b.toWorld(a, 0.15 + t * 2.8, -0.08 - rand() * 0.1); built.mounts.climbLeaves.push({ x: v.x, y: v.y, z: v.z, s: 0.24 + rand() * 0.2 }); }); void p; }
+    for (let i = 0; i < 46; i++) { const t = rand(), a = (rand() - 0.5) * 1.3 * (1 - t * 0.3), p = b.at(px, 0, pz, yaw, () => { const v = b.toWorld(a, 0.15 + t * 2.8, -0.08 - rand() * 0.1); built.mounts.climbLeaves.push({ x: v.x, y: v.y, z: v.z, s: 0.24 + rand() * 0.2, slot: 0 }); }); void p; }
   }
   b.slot = 0; b.room = 0;
   h.fences.forEach((f, i) => { b.vary(i); fence(b, f, S.wall === 'stucco' ? ['stucco', 0xb9ae99] : ['stone', S.color]); }); b.vary(0);

@@ -1,19 +1,28 @@
 import * as THREE from 'three';
 import { hourOf } from '../core/clock';
 
-interface Key { h: number; dir: number; dirC: number; hemi: number; sky: number; ground: number; haze: number; env: number }
-const NIGHT: Omit<Key, 'h'> = { dir: 1.7, dirC: 0xb4c8ea, hemi: 1.75, sky: 0x8499bb, ground: 0x4a525c, haze: 0x0b1118, env: 0.5 };
+interface Key { h: number; dirC: number; sky: number; ground: number; haze: number }
+const NIGHT: Omit<Key, 'h'> = { dirC: 0xb4c8ea, sky: 0x8499bb, ground: 0x4a525c, haze: 0x0b1118 };
 const KEYS: Key[] = [
   { h: 0, ...NIGHT }, { h: 4.6, ...NIGHT },
-  { h: 5.6, dir: 0.5, dirC: 0xd7a5a8, hemi: 1.15, sky: 0x7f8fc0, ground: 0x3c3f49, haze: 0x27303f, env: 0.6 },
-  { h: 6.6, dir: 2.6, dirC: 0xffa671, hemi: 1.75, sky: 0xa9a7cd, ground: 0x57504c, haze: 0x6c6470, env: 0.8 },
-  { h: 8.5, dir: 3.4, dirC: 0xffe0b5, hemi: 1.6, sky: 0xb7d0ee, ground: 0x6b6857, haze: 0x92a9b8, env: 1 },
-  { h: 12.5, dir: 4, dirC: 0xfff3de, hemi: 1.8, sky: 0xbfd9f6, ground: 0x767260, haze: 0xa4bac9, env: 1.1 },
-  { h: 16.5, dir: 3.6, dirC: 0xffe4b8, hemi: 1.65, sky: 0xb9d0ea, ground: 0x706a58, haze: 0x9cafba, env: 1 },
-  { h: 18.7, dir: 3, dirC: 0xff9d5c, hemi: 1.75, sky: 0xa99fc4, ground: 0x5a4c46, haze: 0x7a626a, env: 0.8 },
-  { h: 19.8, dir: 0.5, dirC: 0xc98fa5, hemi: 1.15, sky: 0x7683bd, ground: 0x3a3a48, haze: 0x2d3044, env: 0.6 },
+  { h: 5.6, dirC: 0xd7aca8, sky: 0x8e98b8, ground: 0x4a4b55, haze: 0x27303f },
+  { h: 6.6, dirC: 0xffa671, sky: 0xa9a7cd, ground: 0x57504c, haze: 0x6c6470 },
+  { h: 8.5, dirC: 0xffe0b5, sky: 0xb7d0ee, ground: 0x6b6857, haze: 0x92a9b8 },
+  { h: 12.5, dirC: 0xfff3de, sky: 0xbfd9f6, ground: 0x767260, haze: 0xa4bac9 },
+  { h: 16.5, dirC: 0xffe4b8, sky: 0xb9d0ea, ground: 0x706a58, haze: 0x9cafba },
+  { h: 18.7, dirC: 0xff9d5c, sky: 0xaeaabf, ground: 0x625650, haze: 0x76656a },
+  { h: 19.8, dirC: 0xd2a3a0, sky: 0x8d99b8, ground: 0x4c4c52, haze: 0x2a3140 },
   { h: 21, ...NIGHT }, { h: 24, ...NIGHT },
 ];
+/** Light arriving on open ground over the day. It only ever falls through the evening and rises through the morning. */
+const TOTAL: [number, number][] = [[0, 1.75], [4.6, 1.75], [5.6, 2.35], [6.6, 3.7], [8.5, 5.7], [12.5, 6.6], [16.5, 5.9], [18.2, 4.3], [19.5, 2.75], [20.3, 2.1], [21, 1.75], [24, 1.75]];
+export function groundLight(h: number): number { let i = 0; while (i + 2 < TOTAL.length && TOTAL[i + 1][0] <= h) i++; const [a, p] = TOTAL[i], [b, q] = TOTAL[i + 1], t = Math.min(1, Math.max(0, (h - a) / (b - a))); return p * (q / p) ** t; }
+const lum = (c: THREE.Color) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+/** Splits the total between sun or moon, sky and reflections, so the handover at sunrise and sunset never leaves a gap. */
+export function shareLight(total: number, day: number, handover: number, height: number, sun: number, sky: number) {
+  const env = (0.24 + 0.1 * day) * total, direct = Math.min(0.62, 0.42 + 0.2 * day) * total * handover;
+  return { sun: direct / Math.max(0.05, height * sun), env: env / Math.max(0.02, sky * 2.5), hemi: (total - env - direct) / Math.max(0.02, sky) };
+}
 /** Hours at which the light in the sky changes from sun to moon and back. */
 const RISE = 5.5, SET = 19.5;
 const RAD = Math.PI / 180;
@@ -59,9 +68,10 @@ export class Sky {
 
   update(time: number, fx: number, fy: number, fz: number, reach: number) {
     const h = hourOf(time); let i = 0; while (i + 2 < KEYS.length && KEYS[i + 1].h <= h) i++;
-    const a = KEYS[i], b = KEYS[i + 1], t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h))), mix = (p: number, q: number) => p + (q - p) * t, col = (out: THREE.Color, p: number, q: number) => out.set(p).lerp(this.c.set(q), t);
+    const a = KEYS[i], b = KEYS[i + 1], t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h))), col = (out: THREE.Color, p: number, q: number) => out.set(p).lerp(this.c.set(q), t);
     const k = celestial(h, this.dir);
-    this.sun.intensity = mix(a.dir, b.dir) * k; col(this.sun.color, a.dirC, b.dirC); this.hemi.intensity = mix(a.hemi, b.hemi); col(this.hemi.color, a.sky, b.sky); col(this.hemi.groundColor, a.ground, b.ground); col(this.haze, a.haze, b.haze);
+    col(this.sun.color, a.dirC, b.dirC); col(this.hemi.color, a.sky, b.sky); col(this.hemi.groundColor, a.ground, b.ground); col(this.haze, a.haze, b.haze);
+    const total = groundLight(h), share = shareLight(total, Math.min(1, (total - 1.75) / 4), k, this.dir.y, lum(this.sun.color), lum(this.hemi.color)); this.sun.intensity = share.sun; this.hemi.intensity = share.hemi;
     this.night = Math.min(1, Math.max(0, h < 12 ? (7 - h) / 2 : (h - 18.6) / 2));
     // The shadow frustum is a little larger than the view and only moves when the view nears its edge, so its static part can be kept.
     if (this.cast.dot(this.dir) < 0.99999) this.cast.copy(this.dir);
@@ -73,7 +83,7 @@ export class Sky {
     this.sun.target.position.copy(this.right).multiplyScalar(at.u).addScaledVector(this.up, at.v).addScaledVector(d3, this.depth); this.sun.position.copy(this.sun.target.position).addScaledVector(d3, 75); this.sun.target.updateMatrixWorld();
     const cam = this.sun.shadow.camera; if (cam.right !== half) { cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.updateProjectionMatrix(); }
     // The reflection map follows the sky in small steps.
-    const e = this.hemi.color, m = mix(a.env, b.env), d = Math.abs(e.r * m - this.stamp.r) + Math.abs(e.g * m - this.stamp.g) + Math.abs(e.b * m - this.stamp.b);
-    if (d > 0.035) { this.stamp.setRGB(e.r * m, e.g * m, e.b * m); this.domeU.uSky.value.copy(this.stamp); this.domeU.uGround.value.copy(this.hemi.groundColor).multiplyScalar(m); this.domeU.uGlow.value.copy(this.sun.color).multiplyScalar(this.sun.intensity); const old = this.env; this.env = this.pmrem.fromScene(this.dome, 0, 0.1, 60); this.scene.environment = this.env.texture; old?.dispose(); }
+    const e = this.hemi.color, m = share.env, d = Math.abs(e.r * m / this.stamp.r - 1) + Math.abs(e.g * m / this.stamp.g - 1) + Math.abs(e.b * m / this.stamp.b - 1);
+    if (d > 0.12) { this.stamp.setRGB(e.r * m, e.g * m, e.b * m); this.domeU.uSky.value.copy(this.stamp); this.domeU.uGround.value.copy(this.hemi.groundColor).multiplyScalar(m); this.domeU.uGlow.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.6); const old = this.env; this.env = this.pmrem.fromScene(this.dome, 0, 0.1, 60); this.scene.environment = this.env.texture; old?.dispose(); }
   }
 }

@@ -6,7 +6,9 @@ import { seatAll, type Seat } from './layout';
 import { itemGeometry, propScale, variantOf } from './props/items';
 import { heistMaterial } from './vehicles/models';
 
-interface Entry { loot: Loot; seat: Seat; mesh: THREE.Mesh; holder: Furniture | null; /** Painting that hides a safe: swings on its left edge. */ frame: Furniture | null; swing: number; small: boolean; shown: boolean; batch: THREE.BatchedMesh; slot: number; }
+/** One item of a batch, listed in `userData.parts` so the view can hide it with the wall it hangs on. */
+export interface BatchPart { name: string; /** Where it hangs, unmoved when a picture swings aside. */ position: THREE.Vector3; cut(off: boolean): void }
+interface Entry { loot: Loot; seat: Seat; mesh: THREE.Mesh; holder: Furniture | null; /** Painting that hides a safe: swings on its left edge. */ frame: Furniture | null; swing: number; small: boolean; shown: boolean; batch: THREE.BatchedMesh; slot: number; /** Its wall is lowered by the cutaway. */ cut: boolean }
 export interface LootView {
   /** Current reach point; follows a painting that has been swung aside. */
   at(l: Loot, out: THREE.Vector3): THREE.Vector3;
@@ -39,7 +41,7 @@ export function createLoot(ctx: GameContext): LootView {
     const seat = seats.get(loot.id)!, mesh = makeProp(loot.item, loot.id), holder = loot.container ? world.furniture.get(loot.container)! : null;
     const frame = holder ? null : h.furniture.find((f) => f.type === 'wall_frame' && f.conceals && f.level === loot.level && Math.hypot(f.x - loot.x, f.z - loot.z) < 0.3) ?? null;
     mesh.position.set(seat.x, seat.y, seat.z); mesh.rotation.y = seat.yaw; mesh.scale.setScalar(seat.scale); mesh.visible = false; mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.name = loot.id;
-    entries.set(loot.id, { loot, seat, mesh, holder, frame, swing: 0, small: Math.max(...ITEMS[loot.item].size) < 0.42, shown: false, batch: null!, slot: 0 });
+    entries.set(loot.id, { loot, seat, mesh, holder, frame, swing: 0, small: Math.max(...ITEMS[loot.item].size) < 0.42, shown: false, batch: null!, slot: 0, cut: false });
   }
   // Everything on one floor of one house draws in two calls: things that cast shadows, and things too small to. The meshes above stay out of the scene and only carry geometry and pose.
   const floors = new Map<string, Entry[]>(), left = new Map<THREE.BatchedMesh, number>();
@@ -53,6 +55,7 @@ export function createLoot(ctx: GameContext): LootView {
     // Bounds cover every item, shown or not, plus the reach of a picture swinging on its hinge.
     b.computeBoundingBox(); b.computeBoundingSphere(); b.boundingSphere!.radius += 1;
     for (const e of list) b.setVisibleAt(e.slot, false);
+    b.userData.parts = list.map((e): BatchPart => ({ name: e.loot.id, position: e.mesh.position.clone(), cut: (off) => { e.cut = off; e.batch.setVisibleAt(e.slot, e.shown && !off); } }));
     b.visible = false; left.set(b, 0); groupFor(list[0].loot.houseId, list[0].loot.level).add(b);
   }
 
@@ -97,7 +100,7 @@ export function createLoot(ctx: GameContext): LootView {
     const p = state.player; let n = 0;
     for (const e of all) {
       const near = Math.abs(e.loot.x - p.x) < 24 && Math.abs(e.loot.z - p.z) < 24, show = isOut(e) && (!e.small || near);
-      if (show !== e.shown) { e.shown = show; e.mesh.visible = show; e.batch.setVisibleAt(e.slot, show); const c = left.get(e.batch)! + (show ? 1 : -1); left.set(e.batch, c); e.batch.visible = c > 0; }
+      if (show !== e.shown) { e.shown = show; e.mesh.visible = show; e.batch.setVisibleAt(e.slot, show && !e.cut); const c = left.get(e.batch)! + (show ? 1 : -1); left.set(e.batch, c); e.batch.visible = c > 0; }
       if (show && e.small && n < SPARKS && e.loot.level === p.level && Math.abs(e.loot.x - p.x) < 6 && Math.abs(e.loot.z - p.z) < 6 && world.roomAt(p.x, p.z, p.level)?.id === e.loot.roomId) { const b = e.mesh.geometry.boundingBox!; sparkPos[n * 3] = e.seat.x; sparkPos[n * 3 + 1] = e.seat.y + b.max.y * 0.9; sparkPos[n * 3 + 2] = e.seat.z; sparkPhase[n] = (variantOf(e.loot.id) % 97) / 97; n++; }
     }
     if (n || sparkGeo.drawRange.count) { sparkGeo.setDrawRange(0, n); sparkGeo.attributes.position.needsUpdate = true; sparkGeo.attributes.aPhase.needsUpdate = true; }
