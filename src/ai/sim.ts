@@ -141,7 +141,7 @@ export class Sim {
       // Blows and breaking glass also carry through the structure, whatever doors are shut.
       const air = this.ctx.world.soundDistance(e, n), d = NOISE_WEIGHT[e.kind] >= 1.5 ? Math.min(air, (Math.hypot(n.x - e.x, n.z - e.z) + Math.abs(n.level - e.level) * 3) * 1.5) : air;
       const v = hearing(e.kind, d, e.radius, n.asleep);
-      if (v > 0) { if (e.kind === 'alarm') n.alarmHeard = this.now; n.hear(e, v); }
+      if (v > 0) { n.hear(e, v); if (e.kind === 'alarm' && n.state !== 'routine') n.alarmHeard = this.now; }
     }
   }
 
