@@ -114,8 +114,10 @@ export function createView(ctx: GameContext): ViewService & System & { render():
     // A wall at full height, or cut only at its very top, keeps what is fixed near its upper edge.
     const off = !!k.on && Math.min(at.y + 0.1, level * STORY_H + STORY_H - 0.4) > Math.min(cutaway.wallClip(k.on.house, k.on.wall), cutaway.sliceOf(k.on.house)); if (off === hidden.has(part)) return; if (off) { hidden.add(part); part.layers.disable(0); } else { hidden.delete(part); part.layers.enable(0); }
   };
+  /** Loot that hangs on a wall; the rest stands on furniture and stays when a wall behind it is lowered. */
+  const wallLoot = new Set(houses.flatMap((h) => h.loot.filter((l) => h.furniture.some((f) => f.spec.y !== undefined && f.level === l.level && Math.hypot(f.x - l.x, f.z - l.z) < 0.3)).map((l) => l.id)));
   const updateHangers = (obj: THREE.Object3D, d: Dynamic) => {
-    if (obj.name.startsWith('loot ')) { if (d.holder.visible) for (const c of obj.children) if (c.visible) hang(c, c.position, d.level, d.houseId); return; }
+    if (obj.name.startsWith('loot ')) { if (d.holder.visible) for (const c of obj.children) if (c.visible && wallLoot.has(c.name)) hang(c, c.position, d.level, d.houseId); return; }
     if (obj.position.y - d.level * STORY_H > 1.2) obj.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent) hang(o, obj.position, d.level, d.houseId); });
   };
   const updateOpenings = (dt: number) => {
