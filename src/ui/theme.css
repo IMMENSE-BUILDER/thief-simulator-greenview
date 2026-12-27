@@ -1,0 +1,16 @@
+/* Shared look for every overlay: HUD, panels, minigames. */
+:root {
+  --glass: rgba(17, 25, 33, 0.78);
+  --glass-strong: rgba(13, 19, 26, 0.93);
+  --line: rgba(190, 208, 224, 0.22);
+  --line-strong: rgba(205, 222, 236, 0.5);
+  --text: #e9eef2;
+  --muted: #9fb0bd;
+  --select: #a9dcf0;
+  --cash: #8fd694;
+  --warn: #f0c45c;
+  --danger: #f0574a;
+  --radius: 5px;
+  --font: 'Roboto Condensed', 'Arial Narrow', sans-serif;
+}
+.glass { background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font-family: var(--font); }
