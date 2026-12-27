@@ -162,3 +162,4 @@ kbd { font: 600 0.72rem/1 var(--font); color: var(--muted); border: 1px solid va
 #ui button.glass.on { background: var(--select); }
 .ending { background: rgba(6, 9, 14, 0.94); }
 #ui .tabs button span { white-space: nowrap; }
+.where b[data-c="clock"] { flex: none; overflow: visible; font-variant-numeric: tabular-nums; }
