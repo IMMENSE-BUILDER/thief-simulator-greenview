@@ -56,10 +56,11 @@ export function createPlayer(ctx: GameContext): System & { character: Character 
     vx += (tx - vx) * ease; vz += (tz - vz) * ease;
     if (!free) { vx = 0; vz = 0; }
     if (free) {
-      const m = world.move(p.x, p.z, p.level, vx * dt, vz * dt), moved = Math.hypot(m.x - p.x, m.z - p.z);
-      p.speed = dt > 0 ? moved / dt : 0;
+      const x0 = p.x, z0 = p.z, step = Math.hypot(vx, vz) * dt, m = world.move(x0, z0, p.level, vx * dt, vz * dt);
       p.x = m.x; p.z = m.z; p.y = m.y; p.level = m.level;
-      if (len && moved < speed * dt * 0.8) throughDoor(tx, tz, speed * dt * 0.8);
+      if (len && Math.hypot(p.x - x0, p.z - z0) < step * 0.8) throughDoor(tx, tz, step * 0.8);
+      const moved = Math.hypot(p.x - x0, p.z - z0);
+      p.speed = dt > 0 ? moved / dt : 0;
       if (len) { let d = Math.atan2(tx, tz) - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); p.yaw += d * (1 - Math.exp(-dt * 12)); }
       stride += moved;
       if (stride > (p.sprint ? 1.25 : p.crouch ? 0.6 : 0.8)) {
