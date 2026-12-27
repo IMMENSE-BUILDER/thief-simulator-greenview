@@ -82,7 +82,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
   function leaveTown(id: string) {
     const hot = state.police.phase === 'countdown' || state.police.phase === 'responding' || state.police.phase === 'searching', v = state.vehicles[id];
     let car: HeldItem | null = null;
-    if (v.kind === 'sports') { car = { uid: `sports_car#${Math.round(state.time)}`, item: 'sports_car', lootId: null, houseId: 'h106' }; v.trunk.push(car); if (!state.houses.h106.lootTaken.includes('sports_car')) state.houses.h106.lootTaken.push('sports_car'); state.stats.itemsStolen++; v.available = false; bus.emit('itemStored', { item: car, vehicle: id }); }
+    if (v.kind === 'sports') { car = { uid: `sports_car#${Math.round(state.time)}`, item: 'sports_car', lootId: null, houseId: 'h106' }; v.trunk.push(car); if (!state.houses.h106.lootTaken.includes('sports_car')) state.houses.h106.lootTaken.push('sports_car'); v.available = false; bus.emit('itemStored', { item: car, vehicle: id }); }
     ctx.audio.loop('engine', 0, { key: id }); idle();
     ctx.economy.enterHideout(hot);
     // The car leaves on its own wheels rather than in a trunk, so make sure it reached the stash.
