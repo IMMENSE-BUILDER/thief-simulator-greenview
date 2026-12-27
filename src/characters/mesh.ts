@@ -165,11 +165,15 @@ diffuseColor.rgb *= mix(1.0, 0.8 + cFold * 0.4, smoothstep(0.6, 0.85, vSurf.x));
 { float cFace = saturate(dot(normal, normalize(vViewPosition))), cTop = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
   // Own colour lifted from the camera side, then a pale edge: enough to pick a person out of any room.
   totalEmissiveRadiance += (diffuseColor.rgb + 0.035) * (0.35 + 0.65 * cFace) * (0.55 + 0.45 * cTop) * ${fill.toFixed(3)};
-  totalEmissiveRadiance += mix(vec3(0.42, 0.55, 0.75), vec3(0.9, 0.86, 0.78), 0.35) * pow(1.0 - cFace, 2.4) * ${rim.toFixed(3)}; }`);
+  totalEmissiveRadiance += mix(vec3(0.42, 0.55, 0.75), vec3(0.9, 0.86, 0.78), 0.35) * pow(max(0.0, 1.0 - cFace), 2.4) * ${rim.toFixed(3)}; }`);
   };
   m.customProgramCacheKey = () => `character-${rim}-${fill}`;
   return m;
 };
 /** A faint cool rim keeps dark clothing readable against dark lawns; the thief gets a little more of it. */
 export const BODY_MATERIAL = makeMaterial(0.2, 0.2);
+/** The same surface for unskinned things. Sharing one material between both makes the renderer look its program up again at every switch. */
+export const PROP_MATERIAL = makeMaterial(0.2, 0.2);
+/** Likewise for the shadow pass. */
+export const SKIN_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 export const THIEF_MATERIAL = makeMaterial(0.2, 0.06);

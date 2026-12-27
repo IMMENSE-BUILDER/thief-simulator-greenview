@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Character, CharacterRole, Look, Pose } from '../core/types';
 import { B, JOINTS, humanGeometry, type Outfit } from './human';
-import { BODY_MATERIAL, THIEF_MATERIAL, bevelBox } from './mesh';
+import { BODY_MATERIAL, SKIN_DEPTH, THIEF_MATERIAL, bevelBox } from './mesh';
 import { I, cycleLength, evalPose, layerPhone, layerPoint, layerTorch, type PoseVec } from './poses';
 
 /** Everything the AI uses beyond the shared `Character` contract. */
@@ -73,7 +73,7 @@ export function createHuman(role: Exclude<CharacterRole, 'dog'>, look?: Look): R
   const root = new THREE.Group(); root.add(bones[0]); group.add(root);
   const outfitOf = (o: 'day' | 'night'): Outfit => (role === 'resident' ? o : role);
   const mesh = new THREE.SkinnedMesh(humanGeometry(outfitOf('day'), look, variant), role === 'thief' ? THIEF_MATERIAL : BODY_MATERIAL);
-  mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = mesh.geometry.boundingSphere!;
+  mesh.customDepthMaterial = SKIN_DEPTH; mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = mesh.geometry.boundingSphere!;
   root.add(mesh);
   root.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones), root.matrixWorld.clone());

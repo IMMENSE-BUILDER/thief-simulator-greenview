@@ -45,11 +45,12 @@ void main() { float r = length(vP) / uMax, side = abs(vFan.y / max(vFan.x, 1e-3)
       const g = new THREE.BufferGeometry(), v = new Float32Array(ARC * 4); for (let i = 0; i < ARC * 4; i++) v[i] = i % 4;
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC * 12), 3)); g.setAttribute('aLane', new THREE.BufferAttribute(v, 1)); g.setAttribute('aLoud', new THREE.BufferAttribute(new Float32Array(ARC * 4).fill(1), 1)); g.setIndex(ringIdx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40);
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uColor: { value: new THREE.Color() }, uAlpha: { value: 0 } },
+        // Plain blending with a colour below the bloom threshold: overlapping rings can never add up to a glow.
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uColor: { value: new THREE.Color() }, uAlpha: { value: 0 } },
         vertexShader: 'attribute float aLane, aLoud; varying float vLane, vLoud; void main() { vLane = aLane; vLoud = aLoud; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        // lane 0-1 trailing wash on the floor, 1-2 bright crest, 2-3 wall of sound fading upward
+        // lane 0-1 faint trail on the floor, 1-2 the line itself, 2-3 its soft outer edge
         fragmentShader: `uniform vec3 uColor; uniform float uAlpha; varying float vLane, vLoud;
-void main() { float a = vLane < 1.0 ? vLane * vLane * 0.35 : vLane < 2.0 ? 0.95 : pow(3.0 - vLane, 1.6) * 0.5; gl_FragColor = vec4(uColor, a * uAlpha * vLoud); }` }));
+void main() { float a = vLane < 1.0 ? vLane * vLane * 0.1 : vLane < 2.0 ? 1.0 : clamp(3.0 - vLane, 0.0, 1.0); gl_FragColor = vec4(uColor, a * uAlpha * vLoud); }` }));
       m.renderOrder = 6; m.visible = false; view.add(m, 0, null);
       this.rings.push({ mesh: m, t: 1, life: 1, radius: 1, origin: null as never, stop: new Float32Array(ARC), next: 0, clip: false });
     }
@@ -72,7 +73,7 @@ void main() { float a = vLane < 1.0 ? vLane * vLane * 0.35 : vLane < 2.0 ? 0.95 
     for (let i = 0; i < 8; i++) {
       const m = new THREE.Mesh(haze, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
         vertexShader: 'varying float vZ; varying vec3 vN, vV; void main() { vZ = position.z; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = vec3(0.0, 0.0, 1.0); gl_Position = projectionMatrix * p; }',
-        fragmentShader: 'varying float vZ; varying vec3 vN, vV; void main() { float f = pow(abs(dot(normalize(vN), vV)), 1.6); gl_FragColor = vec4(vec3(1.0, 0.92, 0.74) * f * pow(1.0 - vZ, 1.7) * 0.34, 1.0); }' }));
+        fragmentShader: 'varying float vZ; varying vec3 vN, vV; void main() { float f = pow(abs(dot(normalize(vN), vV)), 1.6); gl_FragColor = vec4(vec3(1.0, 0.92, 0.74) * f * pow(max(0.0, 1.0 - vZ), 1.7) * 0.34, 1.0); }' }));
       m.renderOrder = 7; m.visible = false; view.add(m, 0, null); this.hazes.push(m);
     }
     bus.on('noise', (e) => this.ring(e));
@@ -85,26 +86,28 @@ void main() { float a = vLane < 1.0 ? vLane * vLane * 0.35 : vLane < 2.0 ? 0.95 
     for (const q of this.rings) { if (q.t >= 1) { r = q; break; } if (q.t > r.t) r = q; }
     r.t = 0; r.radius = e.radius; r.life = 0.55 + Math.min(1.1, e.radius * 0.055); r.origin = { ...e }; r.next = 0; r.clip = e.radius > 2.5; r.stop.fill(r.clip ? Infinity : e.radius);
     const c = r.mesh.material.uniforms.uColor.value as THREE.Color, loud = Math.min(1, e.radius / 14);
-    if (!e.byPlayer) c.setRGB(1, 0.2, 0.12); else c.setRGB(0.5 + 0.5 * loud, 0.86 - 0.34 * loud, 1 - 0.85 * loud);
+    if (!e.byPlayer) c.setRGB(0.6, 0.12, 0.07); else c.setRGB(0.3 + 0.3 * loud, 0.5 - 0.19 * loud, 0.58 - 0.49 * loud);
     const h = this.sim.ctx.world.houseAt(e.x, e.z, e.level); this.sim.ctx.view.setLevel(r.mesh, e.level, h?.id ?? null);
     r.mesh.position.set(e.x, this.sim.ctx.world.groundY(e.x, e.z, e.level) + 0.06, e.z);
   }
   private drawRing(r: Ring, dt: number) {
     r.t += dt / r.life;
     if (r.t >= 1) { r.mesh.visible = false; return; }
-    const e = 1 - (1 - r.t) ** 2, front = r.radius * e, g = r.mesh.geometry, pos = g.getAttribute('position') as THREE.BufferAttribute, loud = g.getAttribute('aLoud') as THREE.BufferAttribute, a = pos.array as Float32Array, l = loud.array as Float32Array, w = 0.05 + front * 0.012, tail = Math.min(front, 0.35 + front * 0.18), h = 0.16 + Math.min(0.7, r.radius * 0.035);
+    const e = 1 - (1 - r.t) ** 2, front = r.radius * e, g = r.mesh.geometry, pos = g.getAttribute('position') as THREE.BufferAttribute, loud = g.getAttribute('aLoud') as THREE.BufferAttribute, a = pos.array as Float32Array, l = loud.array as Float32Array, w = 0.022 + front * 0.004, tail = Math.min(front, 0.2 + front * 0.1);
     // Where walls soak the sound up, that part of the front stops: test eight directions at a time.
     if (r.clip) for (let k = 0; k < 8; k++) { const i = (r.next = (r.next + 7) % ARC); if (r.stop[i] < front || front < 0.8) continue; const an = (i / ARC) * Math.PI * 2; if (this.sim.ctx.world.soundDistance(r.origin, { x: r.origin.x + Math.sin(an) * front, z: r.origin.z + Math.cos(an) * front, level: r.origin.level }) > r.radius) r.stop[i] = front; }
     for (let i = 0; i < ARC; i++) {
       const an = (i / ARC) * Math.PI * 2, s = Math.sin(an), c = Math.cos(an), f = Math.min(front, Math.max(r.stop[i], front - 0.7)), fade = r.stop[i] < front ? Math.max(0, 1 - (front - r.stop[i]) / 0.7) : 1, o = i * 12;
       const inner = Math.max(0, f - tail), mid = Math.max(0, f - w);
-      a[o] = s * inner; a[o + 1] = 0; a[o + 2] = c * inner; a[o + 3] = s * mid; a[o + 4] = 0.01; a[o + 5] = c * mid; a[o + 6] = s * f; a[o + 7] = 0.02; a[o + 8] = c * f; a[o + 9] = s * f; a[o + 10] = h; a[o + 11] = c * f;
+      a[o] = s * inner; a[o + 1] = 0; a[o + 2] = c * inner; a[o + 3] = s * mid; a[o + 4] = 0.01; a[o + 5] = c * mid; a[o + 6] = s * f; a[o + 7] = 0.02; a[o + 8] = c * f; a[o + 9] = s * (f + w); a[o + 10] = 0.02; a[o + 11] = c * (f + w);
       l[i * 4] = l[i * 4 + 1] = l[i * 4 + 2] = l[i * 4 + 3] = fade;
     }
     pos.needsUpdate = loud.needsUpdate = true; r.mesh.visible = true;
-    r.mesh.material.uniforms.uAlpha.value = (1 - r.t) ** 1.3 * (0.35 + Math.min(0.6, r.radius * 0.05));
+    r.mesh.material.uniforms.uAlpha.value = (1 - r.t) * Math.max(0, Math.min(1, (front - 0.45) / 0.5)) * (0.24 + Math.min(0.4, r.radius * 0.03));
   }
 
+  /** Build the badges at load instead of when somebody first notices something. */
+  prepare(npcs: readonly Npc[]) { for (const n of npcs) this.badge(n); }
   private badge(n: Npc) {
     let m = this.badges.get(n);
     if (!m) {

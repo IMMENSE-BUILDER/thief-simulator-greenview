@@ -22,6 +22,7 @@ export function createAi(ctx: GameContext): AiService & System {
   for (const n of sim.npcs) ctx.view.add(n.rig.group, 0, null);
   for (const r of residents) blanketFor(r);
   const security = new Security(sim), recon = new Recon(sim, security, residents), fx = new Effects(sim);
+  police.prepare(); fx.prepare(sim.npcs);
 
   /** Ease people apart when they share a spot, without pushing anyone into a wall. */
   const separate = (dt: number) => {

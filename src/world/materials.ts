@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeLeaves, makeMacro, makeSet, makeSigns, makeSoft, PATTERNS, type PatternId } from './textures';
+import { makeArrays, makeBlueNoise, makeLeaves, makeMacro, makeSet, makeSigns, makeSoft, PATTERNS, type PatternId } from './textures';
 import type { RoomTable, Slots } from './slots';
 
 /** Lights of ours that only exist to light dynamic objects carry this decay; world surfaces are lit from tables instead. */
@@ -32,6 +32,20 @@ const SPECS: Record<MatId, MatSpec> = {
 export const TILE_SIZE = Object.fromEntries(Object.entries(SPECS).map(([k, s]) => [k, s.size ?? 1])) as Record<MatId, number>;
 export const GRAINED = new Set<MatId>(['wood', 'metal']);
 
+/** Everything opaque that needs no shader of its own is drawn by one material; these are its texture layers. */
+const LAYERS = ['brick', 'siding', 'stone', 'stucco', 'shingle', 'barreltile', 'slate', 'hardwood', 'wood', 'boards', 'carpet', 'tile', 'marble', 'plaster', 'fabric', 'leather', 'metal', 'bark'] as const;
+const PLAIN = new Set<string>(['paint', 'gloss', 'chrome', 'lamp', 'led']);
+export type GroupId = Exclude<MatId, (typeof LAYERS)[number] | 'paint' | 'gloss' | 'chrome' | 'lamp' | 'led'> | 'solid';
+export interface Surface { group: string; casts: boolean; layer: number; rough: number; metal: number; /** 1 lamp, 2 indicator light. */ glow: number }
+const surfaces = new Map<string, Surface>(), FLAT = new Set<string>(['asphalt', 'lawn', 'gravel', 'dirt', 'slab']);
+/** Batch a material is drawn in, with the per-vertex values that tell it apart from the others there. */
+export function surfaceOf(id: MatId | 'decal-shadow' | 'decal-light'): Surface {
+  let s = surfaces.get(id); if (s) return s; const layer = LAYERS.indexOf(id as (typeof LAYERS)[number]) + 1, p = id.startsWith('decal') ? undefined : SPECS[id as MatId];
+  if (layer || PLAIN.has(id)) s = { group: 'solid', casts: !p!.noShadow, layer, rough: Math.round((p!.rough ?? 1) * 255), metal: Math.round((p!.metal ?? 0) * 255), glow: id === 'lamp' ? 1 : id === 'led' ? 2 : 0 };
+  else s = { group: id, casts: !!p && !p.noShadow && !FLAT.has(id), layer: 0, rough: 255, metal: 0, glow: 0 };
+  surfaces.set(id, s); return s;
+}
+
 /** Uniforms shared by every world material; written once a frame. */
 export function makeUniforms(slots: Slots, rooms: RoomTable) {
   return {
@@ -41,6 +55,7 @@ export function makeUniforms(slots: Slots, rooms: RoomTable) {
     uHole: { value: new THREE.Vector2(1.2, 0) },
     uExtPos: { value: Array.from({ length: EXT_LIGHTS }, () => new THREE.Vector4(0, 0, 0, 1)) }, uExtCol: { value: Array.from({ length: EXT_LIGHTS }, () => new THREE.Vector3()) },
     uIndoor: { value: 1 }, uHero: { value: new THREE.Vector2(-1, 0) }, uWet: { value: 1 }, uCapColor: { value: new THREE.Color(0.1, 0.1, 0.1) },
+    uNoise: { value: makeBlueNoise() as THREE.Texture | null }, /** 1 when multisampling turns alpha into coverage, 0 when faded surfaces must be dithered. */ uCoverage: { value: 1 }, /** Outdoor lamps evaluated per pixel. */ uExtCount: { value: EXT_LIGHTS },
     uHaze: { value: new THREE.Color(0x0a0f16) }, uPane: { value: 1 }, uNight: { value: 1 },
   };
 }
@@ -48,6 +63,9 @@ export type WorldUniforms = ReturnType<typeof makeUniforms>;
 
 const VERT_DECL = /* glsl */ `
 attribute vec2 aMeta;
+#ifdef SOLID
+attribute vec4 aSurf; varying vec2 vTile; flat varying vec4 vSurf;
+#endif
 uniform sampler2D uSlots; uniform sampler2D uRooms; uniform float uTime;
 varying vec3 vWPos; varying vec2 vCut; varying vec4 vRoomPos; varying vec4 vRoomCol; varying float vGlow; varying float vRoomIdx;
 vec3 slotRot(vec3 p, float a, float ax) {
@@ -81,13 +99,17 @@ if (vWPos.y > vCut.x) discard;
     float sx = rel.x * uCamDir.y - rel.z * uCamDir.x, sy = (rel.y - 0.9) * 0.8165 - ahead * 0.5774;
     keep *= smoothstep(uHole.x * 0.74, uHole.x, length(vec2(sx, sy)));
   }
-  if (keep < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= keep) discard;
+  // Four coverage samples give five steps; a fixed blue-noise pattern spreads the rounding between them.
+  if (keep < 0.999) { float bn = texelFetch(uNoise, ivec2(gl_FragCoord.xy) & 63, 0).r; if (uCoverage > 0.5) { fade = floor(keep * 4.0 + bn) * 0.25; if (fade <= 0.0) discard; } else if (bn >= keep) discard; }
 }`;
 const FRAG_DECL = /* glsl */ `
 uniform sampler2D uMacro; uniform float uTime; uniform vec3 uPlayer; uniform vec2 uCamDir; uniform vec2 uHole;
-uniform vec4 uExtPos[${EXT_LIGHTS}]; uniform vec3 uExtCol[${EXT_LIGHTS}]; uniform float uIndoor; uniform vec2 uHero; uniform float uWet; uniform vec3 uCapColor; uniform vec3 uHaze; uniform float uPane; uniform float uNight;
+uniform vec4 uExtPos[${EXT_LIGHTS}]; uniform vec3 uExtCol[${EXT_LIGHTS}]; uniform float uIndoor; uniform vec2 uHero; uniform float uWet; uniform vec3 uCapColor; uniform vec3 uHaze; uniform float uPane; uniform float uNight; uniform sampler2D uNoise; uniform float uCoverage; uniform int uExtCount;
+#ifdef SOLID
+uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormals; varying vec2 vTile; flat varying vec4 vSurf;
+#endif
 varying vec3 vWPos; varying vec2 vCut; varying vec4 vRoomPos; varying vec4 vRoomCol; varying float vGlow; varying float vRoomIdx;
-float puddle = 0.0;
+float puddle = 0.0, fade = 1.0;
 float worldHaze() { vec2 q = max(vec2(-122.0, -50.0) - vWPos.xz, vWPos.xz - vec2(124.0, 50.0)); return smoothstep(0.0, 26.0, max(q.x, q.y)); }`;
 
 const patchPointLoop = () => {
@@ -105,6 +127,7 @@ const LIGHTS_EXTRA = /* glsl */ `
     irradiance = irradiance * uIndoor * corner + vRoomCol.rgb * (0.42 + 0.3 * k) * corner + vec3(vRoomCol.w) * corner;
   } else {
     for (int i = 0; i < ${EXT_LIGHTS}; i++) {
+      if (i >= uExtCount) break;
       vec3 d = uExtPos[i].xyz - vWPos; float l = length(d);
       if (l > uExtPos[i].w) continue;
       float k = 1.0 - l / uExtPos[i].w;
@@ -125,6 +148,7 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
       s.vertexShader = v.replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FETCH}${VERT_MOVE}`).replace('#include <project_vertex>', '#include <project_vertex>\nif (vRoomIdx > 1.0e9) vWPos = transformed;');
       return;
     }
+    if (key === 'world-solid') v = v.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTile = uv; vSurf = aSurf;');
     v = v.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${VERT_FETCH}\nif (sl0.z != 0.0) objectNormal = slotRot(objectNormal, sl0.z, sl0.w);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_MOVE}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_WORLD}
@@ -132,7 +156,18 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
         if (sl0.y < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
     f = f.replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
       .replace('#include <clipping_planes_fragment>', FRAG_CUT)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        #ifdef SOLID
+        vec4 texel = texture(uAlbedo, vec3(vTile, vSurf.x)); diffuseColor.rgb *= texel.rgb;
+        #endif`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        #ifdef SOLID
+        metalnessFactor = vSurf.z / 255.0;
+        #endif`)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `#include <roughnessmap_fragment>
+        #ifdef SOLID
+        roughnessFactor = vSurf.y / 255.0 * texel.a;
+        #endif
         #ifdef MACRO
         { vec3 ma = texture2D(uMacro, vWPos.xz * 0.043).rgb, mb = texture2D(uMacro, vWPos.xz * 0.21 + 0.3).rgb;
           diffuseColor.rgb *= 0.8 + 0.42 * ma.g * (0.6 + 0.8 * mb.b);
@@ -148,8 +183,17 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
         #ifdef FOLIAGE
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.66) * vec3(1.12, 1.0, 0.84);
         #endif
-        if (vRoomIdx > 0.5 && metalness < 0.5) roughnessFactor = max(roughnessFactor, 0.34);`)
+        #ifdef SOLID
+        if (vRoomIdx > 0.5 && vSurf.z < 128.0) roughnessFactor = max(roughnessFactor, 0.34);
+        #endif`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        #ifdef SOLID
+        if (vSurf.x > 0.5) {
+          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 st0 = dFdx(vTile), st1 = dFdy(vTile);
+          vec3 q1p = cross(q1, normal), q0p = cross(normal, q0), T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y; float det = max(dot(T, T), dot(B, B)), sc = det == 0.0 ? 0.0 : inversesqrt(det);
+          vec3 nm = texture(uNormals, vec3(vTile, vSurf.x)).xyz * 2.0 - 1.0; normal = normalize(T * sc * nm.x * (gl_FrontFacing ? 1.0 : -1.0) + B * sc * nm.y * (gl_FrontFacing ? 1.0 : -1.0) + normal * nm.z);
+        }
+        #endif
         #ifdef FOLIAGE
         normal = normalize(vNormal + (viewMatrix * vec4(uCamDir.x, 1.3, uCamDir.y, 0.0)).xyz * 0.45);
         #endif
@@ -160,44 +204,43 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
         { vec2 q = vWPos.xz; float t = uTime; vec3 wn = vec3(sin(q.x * 5.0 + t * 1.3) + sin(q.x * 3.1 - q.y * 4.7 + t), 22.0, cos(q.y * 5.6 - t * 1.1) + sin(q.y * 7.3 + q.x * 2.0 + t * 1.6)); normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }
         #endif`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
-        #ifdef LAMP
-        totalEmissiveRadiance += diffuseColor.rgb * (vRoomIdx > 0.5 ? vRoomCol.rgb * 2.6 : vec3(vGlow * 5.0));
-        #endif
-        #ifdef LED
-        totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.7;
+        #ifdef SOLID
+        if (vSurf.w > 1.5) totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.7;
+        else if (vSurf.w > 0.5) totalEmissiveRadiance += diffuseColor.rgb * (vRoomIdx > 0.5 ? vRoomCol.rgb * 2.6 : vec3(vGlow * 5.0));
         #endif
         #ifdef PANE
         totalEmissiveRadiance += (vRoomCol.rgb * vec3(1.7, 1.15, 0.62) + vec3(vRoomCol.w) * 0.2) * uPane;
         #endif`)
       .replace('#include <lights_fragment_begin>', `${patchPointLoop()}\n${LIGHTS_EXTRA}`)
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nif (vRoomIdx > 0.5) { iblIrradiance *= uIndoor; radiance *= 0.25 + 0.4 * uIndoor; radiance += vRoomCol.rgb * 0.16; }')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef SOLID\nradiance *= 1.0 + 0.4 * step(vSurf.y, 80.0) + 0.4 * step(200.0, vSurf.z);\n#endif\nif (vRoomIdx > 0.5) { iblIrradiance *= uIndoor; radiance *= 0.25 + 0.4 * uIndoor; radiance += vRoomCol.rgb * 0.16; }')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif (vRoomIdx < 0.5) reflectedLight.directSpecular /= 1.0 + 4.0 * reflectedLight.directSpecular;')
       .replace('#include <opaque_fragment>', `${solid ? 'if (!gl_FrontFacing) outgoingLight = uCapColor;' : ''}
-        outgoingLight = mix(outgoingLight, uHaze, worldHaze());\n#include <opaque_fragment>`);
+        outgoingLight = mix(outgoingLight, uHaze, worldHaze());\n#include <opaque_fragment>\ngl_FragColor.a *= fade;`);
     s.vertexShader = v; s.fragmentShader = f;
   };
   mat.customProgramCacheKey = () => key;
 }
 
-export interface MaterialLib { get(id: MatId): THREE.MeshStandardMaterial; depth(id: MatId): THREE.MeshDepthMaterial; castsShadow(id: MatId): boolean; decal(mode: 'shadow' | 'light'): THREE.ShaderMaterial; uniforms: WorldUniforms }
+export interface MaterialLib { get(id: MatId | 'solid'): THREE.MeshStandardMaterial; depth(id: MatId | 'solid'): THREE.MeshDepthMaterial; castsShadow(id: MatId | 'solid'): boolean; /** Never drawn itself; shadow maps use the depth material. */ caster: THREE.MeshBasicMaterial; decal(mode: 'shadow' | 'light'): THREE.ShaderMaterial; uniforms: WorldUniforms }
 
 export function createMaterials(uniforms: WorldUniforms): MaterialLib {
   const cache = new Map<string, THREE.Material>();
   const lib: MaterialLib = {
     uniforms,
-    castsShadow: (id) => !SPECS[id].noShadow,
+    castsShadow: (id) => id === 'solid' || !SPECS[id].noShadow, caster: new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
     get(id) {
       let m = cache.get(id) as (THREE.MeshStandardMaterial & { defines?: Record<string, string> }) | undefined;
       if (m) return m;
-      const s = SPECS[id], see = s.opacity !== undefined, foliage = id === 'leaf' || id === 'needle' || id === 'blade';
+      const s: MatSpec = id === 'solid' ? { defs: ['SOLID'] } : SPECS[id], see = s.opacity !== undefined, foliage = id === 'leaf' || id === 'needle' || id === 'blade';
       m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: s.rough ?? 1, metalness: s.metal ?? 0, side: see ? THREE.FrontSide : THREE.DoubleSide, envMapIntensity: s.env ?? 1, transparent: see, opacity: s.opacity ?? 1, depthWrite: !see });
       if (s.tex) { const t = makeSet(PATTERNS[s.tex], 512, s.bump); m.map = t.map; m.normalMap = t.normalMap; m.roughnessMap = t.roughnessMap; }
       if (foliage && id !== 'blade') { m.map = makeLeaves(id === 'needle'); m.alphaTest = 0.45; }
       if (id === 'sign') { m.map = makeSigns(); m.alphaTest = 0.4; }
-      if (see) m.forceSinglePass = true;
+      if (see) m.forceSinglePass = true; else m.alphaToCoverage = true;
       m.defines = { STANDARD: '', ...Object.fromEntries((s.defs ?? []).map((d) => [d, ''])) };
       m.name = id;
-      patch(m, uniforms, 'surface', !see && !foliage && id !== 'sign', `world-${id}`);
+      if (id === 'solid') { const a = makeArrays(LAYERS.map((l) => ({ fn: PATTERNS[SPECS[l].tex!], bump: SPECS[l].bump ?? 3 }))); patch(m, { ...uniforms, uAlbedo: { value: a.albedo }, uNormals: { value: a.normal } } as WorldUniforms, 'surface', true, 'world-solid'); }
+      else patch(m, uniforms, 'surface', !see && !foliage && id !== 'sign', `world-${id}`);
       cache.set(id, m);
       return m;
     },
