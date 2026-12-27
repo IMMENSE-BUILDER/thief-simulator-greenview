@@ -183,11 +183,11 @@ export function heist(id: HouseId, who: Player, rnd: () => number, forceHour?: n
   const wired = (l: Loot) => house.lasers.some((z) => z.level === l.level && ctx.lights.powered(id, z.power) && flat({ x: (z.x0 + z.x1) / 2, z: (z.z0 + z.z1) / 2 }, l) < 5.5);
   const work = () => {
     if (house.guards.some((g) => g.kind === 'dog') && who.tools) waysIn.sort((a, b) => b.z * side * -1 - a.z * side * -1);
-    if (who.tools && house.cctv.length) { cutPower(); approach(); }
+    if (who.tools && house.cctv.length) { if (!npcs.some((n) => n.present && n.kind === 'guard')) cutPower(); approach(); }
     if (fleeing || over()) return;
     let inside = false; for (const o of waysIn.slice(0, 4)) { if (enter(o)) { inside = true; break; } if (fleeing || over()) return; }
     if (!inside) return;
-    const a = house.alarm; if (a && state.houses[id].alarmArmed && !who.crowbar) { const s = world.nearestWalkable(a.x + Math.sin(a.yaw) * 0.6, a.z + Math.cos(a.yaw) * 0.6, a.level, 1.6); if (s && go(s)) { pause(4 + a.tier * 1.2 + (who.tools ? 0 : 3)); if (state.houses[id].alarmArmed && !state.houses[id].alarmTripped && rnd() > who.slip * 0.4) { state.houses[id].alarmArmed = false; state.houses[id].entryDelay = null; bus.emit('alarmDisarmed', { houseId: id }); } } }
+    const a = house.alarm; if (a && state.houses[id].alarmArmed && !who.crowbar) { const s = world.nearestWalkable(a.x + Math.sin(a.yaw) * 0.6, a.z + Math.cos(a.yaw) * 0.6, a.level, 1.6); if (s && go(s)) { for (let tries = 0; tries < 2 && state.houses[id].alarmArmed && !state.houses[id].alarmTripped && !over(); tries++) { pause(4 + a.tier * 1.2 + (who.tools ? 0 : 3)); if (state.houses[id].alarmArmed && !state.houses[id].alarmTripped && rnd() > who.slip * 0.4) { state.houses[id].alarmArmed = false; state.houses[id].entryDelay = null; bus.emit('alarmDisarmed', { houseId: id }); } } } }
     const near = (l: Loot): Spot | null => { const f = l.container ? world.furniture.get(l.container) as Furniture : null, r = f ? f.spec.d / 2 + 0.45 : 0; return world.nearestWalkable(f ? f.x + Math.sin(f.yaw) * r : l.x, f ? f.z + Math.cos(f.yaw) * r : l.z, l.level, 1.6); };
     const sleepers = () => npcs.filter((n) => n.present && n.kind === 'resident');
     let left = house.loot.filter((l) => !ITEMS[l.item].heavy && ITEMS[l.item].category !== 'key' && ITEMS[l.item].category !== 'vehicle' && (!l.container || world.furniture.get(l.container)!.spec.container === 'search'));
