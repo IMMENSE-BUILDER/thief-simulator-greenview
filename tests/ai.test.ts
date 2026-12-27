@@ -230,5 +230,16 @@ describe('police', () => {
       }
       expect(stuck).toEqual([]);
     });
+    it('takes the time it needs to get round a van instead of parking in the middle of it', () => {
+      const short: string[] = [];
+      for (const z of [-0.95, -0.5, 0, 0.5, 0.95]) for (const wait of [0, 15, 20, 24]) {
+        const c = new Cruiser(), van = { x: 30, z, yaw: Math.PI / 2, r: 1.15, stop: true };
+        c.place(62, -1.85, -Math.PI / 2); c.drive([{ x: -20, z: -1.85 }, { x: -29, z: -1.85 }], -Math.PI / 2, true);
+        // People on foot beside the van hold it up halfway, then step aside.
+        for (let k = 0; k < 90 * 30 && !c.arrived; k++) c.step(1 / 30, k > 8 * 30 && k < wait * 30 ? [van, { x: 33, z: -3, r: 0.5, stop: true }, { x: 33, z: 3, r: 0.5, stop: true }] : [van]);
+        if (c.x > -25) short.push(`${z} ${wait} parked at ${c.x.toFixed(1)}`);
+      }
+      expect(short).toEqual([]);
+    });
   });
 });
