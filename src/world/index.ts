@@ -101,6 +101,22 @@ export function createView(ctx: GameContext): ViewService & System & { render():
     if (box.min.y - d.level * STORY_H < 0.7) return; box.getCenter(mid); let best = 0.45;
     h.slots.walls.forEach(({ wall: w }, i) => { if (w.level !== d.level || w.kind === 'rail') return; const a = w.axis === 'x' ? mid.x : mid.z, q = Math.abs((w.axis === 'x' ? mid.z : mid.x) - w.c); if (a > w.a0 - 0.1 && a < w.a1 + 0.1 && q < best) { best = q; d.wall = i; } });
   };
+  /** Wall a small thing at a point is fixed to, in one house or, for outside fixtures, in any. */
+  const hangsOn = (x: number, y: number, z: number, level: Level, houseId: HouseId | null): { house: HouseId; wall: number } | null => {
+    let best = 0.3, found: { house: HouseId; wall: number } | null = null; if (y - level * STORY_H < 0.7) return null;
+    for (const h of built) if (!houseId || h.slots.house.id === houseId) h.slots.walls.forEach(({ wall: w }, i) => { if (w.level !== level || w.kind === 'rail') return; const a = w.axis === 'x' ? x : z, q = Math.abs((w.axis === 'x' ? z : x) - w.c); if (a > w.a0 - 0.1 && a < w.a1 + 0.1 && q < best) { best = q; found = { house: h.slots.house.id, wall: i }; } });
+    return found;
+  };
+  const hangers = new WeakMap<THREE.Object3D, { x: number; y: number; z: number; on: ReturnType<typeof hangsOn> }>(), hidden = new Set<THREE.Object3D>();
+  /** Take a part off the camera's layer while its wall is cut away; owners keep using `visible` for their own purposes. */
+  const hang = (part: THREE.Object3D, at: THREE.Vector3, level: Level, houseId: HouseId | null) => {
+    let k = hangers.get(part); if (!k || k.x !== at.x || k.y !== at.y || k.z !== at.z) hangers.set(part, (k = { x: at.x, y: at.y, z: at.z, on: hangsOn(at.x, at.y, at.z, level, houseId) }));
+    const off = !!k.on && at.y + 0.1 > Math.min(cutaway.wallClip(k.on.house, k.on.wall), cutaway.sliceOf(k.on.house)); if (off === hidden.has(part)) return; if (off) { hidden.add(part); part.layers.disable(0); } else { hidden.delete(part); part.layers.enable(0); }
+  };
+  const updateHangers = (obj: THREE.Object3D, d: Dynamic) => {
+    if (obj.name.startsWith('loot ')) { if (d.holder.visible) for (const c of obj.children) if (c.visible) hang(c, c.position, d.level, d.houseId); return; }
+    if (obj.position.y - d.level * STORY_H > 1.2) obj.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent) hang(o, obj.position, d.level, d.houseId); });
+  };
   const updateOpenings = (dt: number) => {
     for (const p of openings) {
       const o = p.opening; if (!p.leaves.length && p.broken === null) continue;
@@ -169,8 +185,9 @@ export function createView(ctx: GameContext): ViewService & System & { render():
 
       for (const [obj, d] of dynamics) {
         if (!d.holder.children.length) { d.holder.removeFromParent(); dynamics.delete(obj); continue; }
-        if (d.wall === null) measure(obj, d);
+        if (d.wall === null) { if (obj.name.startsWith('loot ')) d.wall = -1; else measure(obj, d); }
         d.holder.visible = !(obj.name.startsWith('loot ') && d.houseId && !byHouse.get(d.houseId)!.seen) && cutaway.shows(d.houseId, d.level, d.wall !== null && d.wall >= 0 ? d.level * STORY_H + 1.5 : obj.position.y || d.level * STORY_H, d.wall ?? -1);
+        updateHangers(obj, d);
       }
     },
     render() { renderer.info.reset(); post.render(backdrop?.scene ?? scene, backdrop?.camera ?? rig.camera, backdrop ? 0 : nv, clock, backdrop ? 0.5 : sky.night); },

@@ -183,7 +183,7 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
           diffuseColor.rgb *= 0.8 + 0.42 * ma.g * (0.6 + 0.8 * mb.b);
           #ifdef WET
           puddle = smoothstep(0.53, 0.6, ma.r * 0.82 + mb.r * 0.2) * uWet * step(vRoomIdx, 0.5); float damp = smoothstep(0.34, 0.58, ma.r * 0.8 + mb.g * 0.24) * uWet * step(vRoomIdx, 0.5);
-          roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * 0.52, damp), 0.15, puddle); diffuseColor.rgb *= 1.0 - 0.34 * damp - 0.26 * puddle;
+          roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * 0.52, damp), 0.2 + 0.12 * mb.b, puddle); diffuseColor.rgb *= 1.0 - 0.34 * damp - 0.26 * puddle;
           #endif
           #ifdef LAWN
           float big = texture2D(uMacro, vWPos.xz * 0.0113 + 0.41).r * 0.55 + ma.b * 0.45, tuft = texture2D(uMacro, vWPos.xz * 0.93).b;
