@@ -534,6 +534,8 @@ export interface Character {
   update(dt: number): void;
   /** Attach a prop between the hands, or null to clear. */
   hold(obj: THREE.Object3D | null): void;
+  /** Hold a lit flashlight in the right hand, on top of any pose. */
+  setTorch?(on: boolean): void;
   dispose(): void;
 }
 export type CharacterRole = 'thief' | 'resident' | 'guard' | 'police' | 'dog';
