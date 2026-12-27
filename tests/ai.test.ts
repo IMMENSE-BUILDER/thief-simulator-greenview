@@ -92,6 +92,14 @@ describe('stealth', () => {
     const n = g.npc('h101.p0'), p = inFront(n, 2.4);
     g.put(p.x, p.z, 0, { hiddenIn: 'h101.f0' }); g.run(4); expect(g.log).not.toContain('playerSpotted');
   });
+  it('keeps the dog out when a door is shut in its face', () => {
+    g = rig(1); const dog = g.ai.npcs.find((n) => n.kind === 'dog') as Npc, door = houseById.h104.openings.filter((o) => o.exterior && o.level === 0 && (o.kind === 'door' || o.kind === 'glassdoor')).sort((p, q) => Math.hypot(p.x - dog.x, p.z - dog.z) - Math.hypot(q.x - dog.x, q.z - dog.z))[0];
+    const nx = door.axis === 'x' ? 0 : 1, nz = 1 - nx, side = (s: number) => ({ x: door.x + nx * s, z: door.z + nz * s, level: 0 as const }), out = g.world.houseAt(side(1).x, side(1).z, 0) ? -1 : 1;
+    door.open = true; dog.mover.place(side(out * 1.6)); dog.go(side(-out * 1.6), 1); const walk = dog as unknown as { travel(dt: number): boolean };
+    for (let i = 0; i < 4; i++) walk.travel(1 / 30);
+    expect(dog.mover.route).not.toBeNull(); door.open = false; for (let i = 0; i < 90; i++) { g.ai.update(0); walk.travel(1 / 30); }
+    expect(door.open).toBe(false); expect(g.world.houseAt(dog.x, dog.z, 0)).toBeNull();
+  });
   it('finds an opened door, closes it and calms down', () => {
     const door = houseById.h101.openings.find((o) => o.kind === 'door' && o.exterior)!, n = g.npc('h101.p0');
     door.open = true; door.locked = false; g.bus.emit('openingChanged', { opening: door, by: 'player', how: 'open' });

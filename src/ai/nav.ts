@@ -81,7 +81,8 @@ export function buildRoute(world: WorldModel, from: Spot, to: Spot, canPass: (o:
 }
 
 export interface MoverHooks {
-  open(o: Opening): void;
+  /** Open a door in the way; false when this walker cannot, which drops the route. */
+  open(o: Opening): boolean;
   /** Return true when the door should be shut again once passed. */
   shut(o: Opening): boolean;
   close(o: Opening): void;
@@ -117,7 +118,7 @@ export class Mover {
     for (const d of r.doors) if (!d.done) {
       if (d.opening.open || (d.opening.broken && d.opening.kind === 'glassdoor')) { if (d.at < this.s) d.done = true; continue; }
       if (d.at < this.s) { d.done = true; continue; }
-      if (d.at - this.s < 0.75) { this.hooks.open(d.opening); this.behind.push(d.opening); d.done = true; this.wait = DOOR_WAIT; this.speed = 0; return false; }
+      if (d.at - this.s < 0.75) { if (!this.hooks.open(d.opening)) { this.stop(); this.speed = 0; return false; } this.behind.push(d.opening); d.done = true; this.wait = DOOR_WAIT; this.speed = 0; return false; }
       limit = Math.min(limit, d.at - 0.7); break;
     }
     const left = r.length - this.s, target = pace * Math.min(1, 0.35 + left * 0.9);

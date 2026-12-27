@@ -58,7 +58,7 @@ export abstract class Npc implements NpcView {
   ox = 0; oz = 0;
 
   constructor(readonly sim: Sim, readonly rig: Rig, readonly id: string, readonly name: string, public houseId: HouseId | null) {
-    this.mover = new Mover(sim.ctx.world, { open: (o) => this.openDoor(o), shut: (o) => this.shouldShut(o), close: (o) => this.closeDoor(o) });
+    this.mover = new Mover(sim.ctx.world, { open: (o) => { if (!this.canPass(o)) { this.pending = true; return false; } this.openDoor(o); return true; }, shut: (o) => this.shouldShut(o), close: (o) => this.closeDoor(o) });
     rig.onStep = () => this.footstep();
   }
   get x() { return this.mover.x; } get z() { return this.mover.z; } get level(): Level { return this.mover.level; } get y() { return this.mover.y; }
