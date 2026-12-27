@@ -104,6 +104,18 @@ describe('run flow', () => {
     expect(g.state.vehicles.sports.available).toBe(false);
     expect(g.eco.endingDue).toBe(false);
   });
+  it('owns completion and run stats even when heist has already written them on the way out', () => {
+    const g = setup(), before = g.state.stats.heists;
+    steal(g, 'h106', 'gold_bar');
+    g.state.houses.h106.completed = true; g.state.stats.heists++;
+    g.state.vehicles.sports.trunk.push({ uid: 'car', item: 'sports_car', lootId: null, houseId: 'h106' });
+    g.eco.enterHideout(false);
+    expect(g.eco.endingDue).toBe(false);
+    expect(g.state.houses.h106.completed).toBe(false);
+    expect(g.state.stats.heists).toBe(before + 1);
+    expect(g.state.houses.h106.secured).toContain('sports_car');
+    expect(g.state.stash.filter((i) => i.item === 'sports_car')).toHaveLength(1);
+  });
   it('confiscates on arrest, returns goods to the house and leaves the player able to work', () => {
     const g = setup();
     const l = steal(g, 'h101', 'laptop');
