@@ -119,7 +119,7 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
     return l;
   };
   const main = pendant(-2.5, -3.35, 32, true), second = pendant(1.6, -2.35, 24, false);
-  const shelfLamp = pendant(-4.6, 1.3, 34, true); pendant(0.7, 1.7, 30, false);
+  const shelfLamp = pendant(-4.35, 1.3, 13, true); pendant(0.7, 1.7, 30, false);
   const fill = new THREE.HemisphereLight(0x6f8db0, 0x3a2f24, 0.8); scene.add(fill);
 
   // ---- live parts
