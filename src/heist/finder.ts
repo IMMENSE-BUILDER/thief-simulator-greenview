@@ -26,7 +26,7 @@ export function findTargets(ctx: GameContext, loot: LootView, usable: (t: Target
     if (!inHouse(h.lot, p.x, p.z)) continue;
     for (const l of h.loot) {
       if (l.level !== p.level || l.roomId !== room?.id || !loot.visible(l) || (l.container && !world.furniture.get(l.container)!.opened)) continue;
-      loot.at(l, pos); const d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d < 1.8) offer({ kind: 'loot', ref: l }, l.id, pos.x, pos.y, pos.z, d, -0.12);
+      loot.at(l, pos); const d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d < 1.8) offer({ kind: 'loot', ref: l }, l.id, pos.x, pos.y, pos.z, d, -0.4);
     }
     for (const o of h.openings) {
       if (o.level !== p.level || o.kind === 'arch') continue;
