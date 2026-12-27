@@ -39,19 +39,21 @@ export const LOOPS: Record<AnyLoop, LoopDef> = {
     for (let i = 0; i < s.out.length; i++) { const t = i / sr; s.out[i] = s.out[i] * (0.55 + 0.4 * g(t)) + hiss.out[i] * 0.12 * Math.max(0, 0.4 + 0.6 * g2(t)); }
     return s.seamless(1, 0.7);
   } },
-  engine: { gain: 0.5, reach: 11, bus: 'sfx', make(sr) {
+  engine: { gain: 0.6, reach: 11, bus: 'sfx', make(sr) {
     // One second of a rough V8 at idle: firing pulses with small fixed irregularities, all on whole cycles.
     const D = 1, F = 44, s = synth(D, sr, 41), o = s.out, r = s.rnd, irregular = Array.from({ length: F }, () => 0.8 + r() * 0.4);
-    let lp = 0;
+    let lp = 0, hp = 0;
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < o.length; i++) {
       const c = (i / sr) * F, k = Math.floor(c) % F, p = c % 1, pulse = Math.exp(-p * 7) * Math.sin(p * Math.PI * 5) * irregular[k];
-      lp += (pulse + (r() - 0.5) * 0.25 * Math.exp(-p * 4) - lp) * 0.16;
-      if (pass) o[i] = lp + 0.25 * Math.sin(2 * Math.PI * (F / 2) * (i / sr)) + 0.12 * Math.sin(2 * Math.PI * F * 3 * (i / sr));
+      lp += (pulse + (r() - 0.5) * 0.25 * Math.exp(-p * 4) - lp) * 0.34;
+      // Exhaust rasp sits above the firing note so small speakers still carry the engine.
+      hp += (lp - hp) * 0.045;
+      if (pass) o[i] = lp + 2.8 * (lp - hp) + 0.16 * Math.sin(2 * Math.PI * (F / 2) * (i / sr)) + 0.12 * Math.sin(2 * Math.PI * F * 3 * (i / sr));
     }
     s.drive(1.6);
     return s.finish(0.8, false);
   } },
-  siren: { gain: 0.55, reach: 34, bus: 'sfx', doppler: true, make(sr) {
+  siren: { gain: 0.42, reach: 34, bus: 'sfx', doppler: true, make(sr) {
     const D = 4.6, s = synth(D, sr, 51), o = s.out, curve = (k: number) => 620 + 830 * (k < 0.42 ? Math.sin((k / 0.42) * Math.PI / 2) : Math.cos(((k - 0.42) / 0.58) * Math.PI / 2) ** 0.9);
     let total = 0;
     for (let i = 0; i < o.length; i++) total += curve(i / o.length) / sr;
@@ -68,7 +70,7 @@ export const LOOPS: Record<AnyLoop, LoopDef> = {
   } },
   heartbeat: { gain: 0.7, bus: 'music', make(sr) {
     const s = synth(1, sr, 71);
-    s.tone({ t: 0.04, dur: 0.22, f: [74, 42], decay: 0.06, amp: 1 }).tone({ t: 0.3, dur: 0.2, f: [88, 50], decay: 0.045, amp: 0.65 }).noise({ t: 0.04, dur: 0.05, f: 240, decay: 0.012, amp: 0.4 }).noise({ t: 0.3, dur: 0.05, f: 300, decay: 0.01, amp: 0.3 });
+    s.tone({ t: 0.04, dur: 0.22, f: [74, 42], decay: 0.06, amp: 1 }).tone({ t: 0.3, dur: 0.2, f: [88, 50], decay: 0.045, amp: 0.65 }).noise({ t: 0.04, dur: 0.05, f: 420, decay: 0.014, amp: 0.9 }).noise({ t: 0.3, dur: 0.05, f: 480, decay: 0.012, amp: 0.65 });
     return s.finish(0.85, false);
   } },
   tv: { gain: 0.24, reach: 5, bus: 'sfx', make(sr) {
