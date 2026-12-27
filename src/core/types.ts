@@ -127,7 +127,8 @@ export interface Loot {
 }
 
 /** An item owned by the player. */
-export interface HeldItem { uid: string; item: ItemId; lootId: string | null; houseId: HouseId | null }
+export interface HeldItem { uid: string; item: ItemId; lootId: string | null; houseId: HouseId | null; /** How the job went; stamped by economy when the item reaches the hideout. */ run?: RunStamp }
+export interface RunStamp { id: number; /** Hour of day it was taken. */ hour: number; alarm: boolean; seen: boolean; forced: boolean; hot: boolean }
 
 // ---------------------------------------------------------------- furniture
 
@@ -280,6 +281,14 @@ export interface ContractDef {
   payout: number;
   /** Extra conditions checked on delivery. */
   noAlarm?: boolean; unseen?: boolean;
+  /** No door, window or case smashed in that house. */
+  noForce?: boolean;
+  /** Must be taken between these hours; may wrap midnight. */
+  hours?: [from: number, to: number];
+  /** Every wanted item has to come from one trip. */
+  sameRun?: boolean;
+  /** Generated daily order rather than an authored contract. */
+  order?: boolean;
   requiresCompleted?: number;
 }
 
@@ -327,7 +336,15 @@ export interface HouseState {
   alertedThisRun: boolean;
   seenThisRun: boolean;
   completed: boolean;
+  /** Loot ids that ever reached the hideout; survives restocking. */
+  secured: string[];
+  /** Absolute minute each missing item reached the hideout, for restocking. */
+  takenAt: Record<string, number>;
 }
+
+export type Quality = 'low' | 'medium' | 'high';
+/** Player preferences. Stored apart from the save, so a new game keeps them. */
+export interface Settings { volume: number; quality: Quality }
 
 export interface PoliceState {
   phase: PolicePhase;
@@ -365,6 +382,11 @@ export interface GameState {
   police: PoliceState;
   contractsActive: string[];
   contractsDone: string[];
+  /** Next first-run hint, or -1 once finished or skipped. */
+  tutorial: number;
+  /** The closing scene has been shown. */
+  ending: boolean;
+  settings: Settings;
   stats: { heists: number; arrests: number; itemsStolen: number; locksPicked: number; safesCracked: number; bestHaul: number };
 }
 
@@ -396,6 +418,7 @@ export interface GameEvents {
   contractDone: { contract: ContractDef };
   gearBought: { gear: GearDef };
   saved: Record<string, never>;
+  settingsChanged: Settings;
   toast: { text: string; tone?: 'info' | 'good' | 'warn' | 'bad' };
 }
 

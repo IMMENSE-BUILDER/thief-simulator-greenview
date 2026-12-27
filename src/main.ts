@@ -41,7 +41,7 @@ const ui = createUi(ctx); ctx.ui = ui;
 const economy = createEconomy(ctx); ctx.economy = economy;
 const ai = createAi(ctx); ctx.ai = ai;
 const heist = createHeist(ctx); ctx.heist = heist;
-const player = createPlayer(ctx);
+const player = createPlayer(ctx); ctx.thief = player.character;
 
 const step = (dt: number) => {
   if (!state.paused && state.mode === 'playing') {

@@ -1,9 +1,9 @@
 import { HOUSES, STREET } from '../data/compile';
-import type { GameState, HouseId, HouseState, PlayerState } from './types';
+import type { GameState, HouseId, HouseState, PlayerState, Settings } from './types';
 
-const KEY = 'thief-simulator-greenview.v1';
+const KEY = 'thief-simulator-greenview.v1', SETTINGS_KEY = 'thief-simulator-greenview.settings';
 
-const freshHouse = (): HouseState => ({ alarmArmed: false, alarmTripped: false, entryDelay: null, powerOff: {}, recon: [], securityKnown: [], lootTaken: [], alertedThisRun: false, seenThisRun: false, completed: false });
+const freshHouse = (): HouseState => ({ alarmArmed: false, alarmTripped: false, entryDelay: null, powerOff: {}, recon: [], securityKnown: [], lootTaken: [], alertedThisRun: false, seenThisRun: false, completed: false, secured: [], takenAt: {} });
 export const freshPlayer = (): PlayerState => ({
   x: STREET.vanStart.x - 1, y: 0, z: STREET.vanStart.z - 2.4, level: 0, yaw: Math.PI, speed: 0, crouch: false, sprint: false, flashlight: false, nightvision: false,
   stamina: 1, hiddenIn: null, vehicle: null, visibility: 0, light: 0, noiseDb: 0, busy: false, scoping: false,
@@ -17,6 +17,13 @@ const freshVehicles = (): GameState['vehicles'] => {
   };
 };
 
+export function loadSettings(): Settings {
+  const s: Settings = { volume: 0.8, quality: 'high' };
+  try { Object.assign(s, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')); } catch { /* storage unavailable: defaults */ }
+  return s;
+}
+export function saveSettings(s: Settings): void { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* storage unavailable */ } }
+
 export function freshState(): GameState {
   return {
     mode: 'title', time: 22 * 60, timeScale: 1, paused: false, cash: 150, totalEarned: 0,
@@ -24,18 +31,20 @@ export function freshState(): GameState {
     backpack: [], stash: [], carry: null, dropped: [], player: freshPlayer(), vehicles: freshVehicles(),
     houses: Object.fromEntries(HOUSES.map((h) => [h.id, freshHouse()])) as Record<HouseId, HouseState>,
     police: { phase: 'none', timer: 0, wanted: 0, houseId: null, reason: '', lastKnown: null, roadblock: false },
-    contractsActive: [], contractsDone: [], stats: { heists: 0, arrests: 0, itemsStolen: 0, locksPicked: 0, safesCracked: 0, bestHaul: 0 },
+    contractsActive: [], contractsDone: [], tutorial: 0, ending: false, settings: loadSettings(), stats: { heists: 0, arrests: 0, itemsStolen: 0, locksPicked: 0, safesCracked: 0, bestHaul: 0 },
   };
 }
 
 /** Fields that survive a reload. Positions, police and carried goods do not. */
-const PERSIST = ['time', 'cash', 'totalEarned', 'gear', 'hotbar', 'stash', 'contractsActive', 'contractsDone', 'stats'] as const;
-const PERSIST_HOUSE = ['recon', 'securityKnown', 'lootTaken', 'completed'] as const;
+const PERSIST = ['time', 'cash', 'totalEarned', 'gear', 'hotbar', 'stash', 'contractsActive', 'contractsDone', 'stats', 'tutorial', 'ending'] as const;
+const PERSIST_HOUSE = ['recon', 'securityKnown', 'lootTaken', 'completed', 'secured', 'takenAt'] as const;
 
 export function save(s: GameState): void {
   const data: Record<string, unknown> = { houses: {} };
   for (const k of PERSIST) data[k] = s[k];
-  for (const [id, h] of Object.entries(s.houses)) (data.houses as Record<string, unknown>)[id] = Object.fromEntries(PERSIST_HOUSE.map((k) => [k, h[k]]));
+  // Goods still on the street are not saved, so they must not be recorded as gone from the house either.
+  const loose = new Set([...s.backpack, s.carry, ...s.dropped.map((d) => d.item), ...Object.values(s.vehicles).flatMap((v) => v.trunk)].map((i) => i?.lootId));
+  for (const [id, h] of Object.entries(s.houses)) (data.houses as Record<string, unknown>)[id] = { ...Object.fromEntries(PERSIST_HOUSE.map((k) => [k, h[k]])), lootTaken: h.lootTaken.filter((l) => !loose.has(l)) };
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* storage unavailable: play without saving */ }
 }
 export function hasSave(): boolean { try { return localStorage.getItem(KEY) !== null; } catch { return false; } }
@@ -53,6 +62,14 @@ export function load(s: GameState): boolean {
     }
     return true;
   } catch { return false; }
+}
+
+/** Wipe progress in place for a new game; settings stay. */
+export function resetGame(s: GameState): void {
+  const { houses, settings: _keep, ...rest } = freshState();
+  Object.assign(s, rest);
+  for (const h of HOUSES) { Object.assign(s.houses[h.id], houses[h.id]); for (const l of h.loot) l.taken = false; }
+  resetRun(s);
 }
 
 /** Reset the per-run parts of state and world when starting out from the hideout. Stolen loot stays gone. */
