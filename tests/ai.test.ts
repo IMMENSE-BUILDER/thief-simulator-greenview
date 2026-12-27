@@ -241,5 +241,12 @@ describe('police', () => {
       }
       expect(short).toEqual([]);
     });
+    it('gives up on a van it cannot get past even when backing off takes it out of range', () => {
+      const c = new Cruiser(), van = (x: number) => ({ x, z: 0, yaw: Math.PI / 2, r: 1.15, stop: true });
+      c.place(62, -1.85, -Math.PI / 2); c.drive([{ x: -20, z: -1.85 }, { x: -29, z: -1.85 }], -Math.PI / 2, true);
+      // The van closes the gap each time and retreats with the cruiser out of sight behind it.
+      for (let k = 0; k < 120 * 30 && !c.arrived; k++) c.step(1 / 30, [van(c.speed < -0.5 ? c.x - 17 : c.x - 5.2)]);
+      expect(c.arrived).toBe(true);
+    });
   });
 });

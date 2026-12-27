@@ -123,9 +123,11 @@ export class Cruiser {
   private against: Blocker | null = null;
   /** Best distance to the goal so far, and seconds since it last improved; not counted while giving way, which leads away from it first. */
   private best = Infinity; private idle = 0;
+  /** Times it has backed out of a van's range without getting past. */
+  private retreats = 0;
   /** May park short of, or beyond, the last waypoint when the way there is blocked. */
   private stopShort = false;
-  drive(path: Waypoint[], finalYaw: number | null = null, stopShort = false) { this.stopShort = stopShort; this.best = Infinity; this.idle = 0; this.against = null; this.path = path; this.finalYaw = finalYaw; this.doorsOpen = false; this.backing = false; this.held = 0; this.yielding = null; }
+  drive(path: Waypoint[], finalYaw: number | null = null, stopShort = false) { this.stopShort = stopShort; this.best = Infinity; this.idle = this.retreats = 0; this.against = null; this.path = path; this.finalYaw = finalYaw; this.doorsOpen = false; this.backing = false; this.held = 0; this.yielding = null; }
   get arrived() { return !this.path.length && Math.abs(this.speed) < 0.1; }
   /** Car-local point in world space. */
   at(x: number, z: number) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return { x: this.x + x * c + z * s, z: this.z - x * s + z * c }; }
@@ -150,7 +152,12 @@ export class Cruiser {
     const y = this.yielding!, dir = y.dir, line = y.side * KERB_LINE, van = blockers.find((b) => b.stop && b.yaw !== undefined && (b.x - this.x) * dir > -5.5 && (b.x - this.x) * dir < 16);
     y.t += dt;
     while (this.path.length > 1 && (this.path[0].x - this.x) * dir < 3) this.path.shift();
-    if (!van) { this.yielding = null; this.held = this.idle = 0; this.best = Infinity; if (this.stopShort && (this.path[0].x - this.x) * dir < 0.5) this.park(); return; }
+    if (!van) {
+      const past = !blockers.some((b) => b.stop && b.yaw !== undefined && (b.x - this.x) * dir > 0);
+      this.yielding = null; this.held = this.idle = 0; this.best = Infinity; this.retreats = past ? 0 : this.retreats + 1;
+      if (this.stopShort && (this.retreats >= 3 || (this.path[0].x - this.x) * dir < 0.5)) this.park();
+      return;
+    }
     const gap = (van.x - this.x) * dir, tucked = Math.abs(this.z - line) < 0.3;
     if (y.back && ((tucked && gap > 6) || y.t > 6)) { y.back = false; y.t = 0; }
     const sign = y.back ? -1 : 1, tx = this.x + dir * sign * 5, d = wrap(Math.atan2((tx - this.x) * sign, (line - this.z) * sign) - this.yaw);
