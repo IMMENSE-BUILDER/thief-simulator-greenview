@@ -21,6 +21,8 @@ export interface BuiltHouse {
   breakers: { def: BreakerDef; door: number; ok: number; bad: number; /** How far the cover has swung open. */ t?: number }[];
   alarm: { def: AlarmDef; armed: number; clear: number; screen: number } | null;
   mounts: Mounts;
+  /** Whether its rooms are being drawn. */
+  seen?: boolean;
 }
 
 interface Look {
@@ -133,7 +135,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     // Skirting inside, plinth, corner trim and storey band outside.
     const strip = (a: number, c: number, side: number, y: number, hgt: number, t: number) => { if (c - a < 0.02) return; const m = (a + c) / 2, off = side * (ht + t / 2); if (w.axis === 'x') b.box(m, y, w.c + off, c - a, hgt, t); else b.box(w.c + off, y, m, t, hgt, c - a); };
     const eRoom = (r: Room | undefined, ok: boolean, side: number) => {
-      if (ok && r!.kind !== 'garage' && r!.kind !== 'vault' && r!.kind !== 'bath') { b.room = rooms.of(r!.id); b.use('paint', r!.kind === 'library' ? 0x4d3423 : 0xe6e1d6); for (const [a, c] of base) strip(Math.max(a, w.a0 + ht), Math.min(c, w.a1 - ht), side, y0, 0.13, 0.022); }
+      if (ok && r!.kind !== 'garage' && r!.kind !== 'vault' && r!.kind !== 'bath') { b.chunk = `in${w.level}`; b.room = rooms.of(r!.id); b.use('paint', r!.kind === 'library' ? 0x4d3423 : 0xe6e1d6); for (const [a, c] of base) strip(Math.max(a, w.a0 + ht), Math.min(c, w.a1 - ht), side, y0, 0.13, 0.022); b.chunk = 'shell'; }
       if (!ok) {
         b.room = 0;
         if (w.level === 0) { b.use(S.wall === 'siding' ? 'brick' : 'concrete', S.wall === 'siding' ? 0x7d6a60 : 0x918b80); for (const [a, c] of base) strip(a - (a === lo ? 0.03 : 0), c + (c === hi ? 0.03 : 0), side, 0, 0.36, 0.03); }
@@ -308,6 +310,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
   }
 
   // ------------------------------------------------------------ stairs
+  b.chunk = 'in0';
   for (const s of h.stairs) {
     const alongX = s.dir[1] === 'x', up = s.dir[0] === '+', len = alongX ? s.x1 - s.x0 : s.z1 - s.z0, w = alongX ? s.z1 - s.z0 : s.x1 - s.x0, yaw = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[s.dir], cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, n = 16;
     const lo = h.rooms.find((r) => r.level === 0 && cx > r.x0 && cx < r.x1 && cz > r.z0 && cz < r.z1), hiR = h.rooms.find((r) => r.level === 1 && cx > r.x0 && cx < r.x1 && cz > r.z0 && cz < r.z1);
@@ -326,6 +329,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     });
     void up;
   }
+  b.chunk = 'shell';
 
   // ------------------------------------------------------------ roofs
   const rs: RoofStyle = { mat: L.roof, color: S.roof, trim: S.trim, wall: skin(h.stories - 1)[0], wallColor: skin(h.stories - 1)[1], pitch: L.pitch, over: L.over };

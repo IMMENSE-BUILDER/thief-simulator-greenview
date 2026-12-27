@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Pose } from '../core/types';
-import { BODY_MATERIAL, SkinBuilder, shade, type Ring } from './mesh';
+import { BODY_MATERIAL, SKIN_DEPTH, SkinBuilder, shade, type Ring } from './mesh';
 import { solveLimb, type Rig } from './rig';
 
 const D = { pelvis: 0, chest: 1, neck: 2, head: 3, jaw: 4, tail1: 5, tail2: 6, fl: 7, fr: 10, hl: 13, hr: 16 } as const;
@@ -60,7 +60,7 @@ export function createDog(): DogRig {
   const bones = JOINTS.map((j) => { const b = new THREE.Bone(), p = j.parent < 0 ? [0, 0, 0] : JOINTS[j.parent].p; b.position.set(j.p[0] - p[0], j.p[1] - p[1], j.p[2] - p[2]); return b; });
   JOINTS.forEach((j, i) => { if (j.parent >= 0) bones[j.parent].add(bones[i]); });
   root.add(bones[0]);
-  const mesh = new THREE.SkinnedMesh(build(), BODY_MATERIAL); mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = mesh.geometry.boundingSphere!; root.add(mesh);
+  const mesh = new THREE.SkinnedMesh(build(), BODY_MATERIAL); mesh.customDepthMaterial = SKIN_DEPTH; mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = mesh.geometry.boundingSphere!; root.add(mesh);
   root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones), root.matrixWorld.clone());
 
   let pose: Pose = 'idle', speed = 0, blend = 1, phase = 0, time = Math.random() * 20, barkT = 1, yaw = 0, pitch = 0, tYaw = 0, tPitch = 0, half = 0;

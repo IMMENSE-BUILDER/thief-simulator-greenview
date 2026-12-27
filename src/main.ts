@@ -21,7 +21,9 @@ import { createUi } from './ui';
 import { createView } from './world';
 
 const app = document.getElementById('app')!;
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+// The scene is drawn into a multisampled target, so the canvas needs no antialiasing of its own.
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -66,7 +68,8 @@ const frame = () => {
   step(dt);
   view.render();
 };
-frame();
+step(0);
+void view.warm().then(() => { clock.getDelta(); frame(); });
 
 ctx.bus.on('sold', () => save(state));
 ctx.bus.on('gearBought', () => save(state));

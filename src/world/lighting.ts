@@ -12,10 +12,13 @@ import type { RoomTable, Slots } from './slots';
 export class SlotPicker<T> {
   readonly items: (T | null)[]; readonly weight: number[];
   private score: number[] = [];
-  constructor(private n: number, private rate = 5) { this.items = Array(n).fill(null); this.weight = Array(n).fill(0); }
+  /** Seat fewer sources than there are slots; the most relevant ones keep theirs. */
+  setLimit(limit: number) { this.limit = Math.min(limit, this.items.length); this.items.fill(null, this.limit); this.weight.fill(0, this.limit); }
+  private limit: number;
+  constructor(n: number, private rate = 5) { this.limit = n; this.items = Array(n).fill(null); this.weight = Array(n).fill(0); }
   /** `rank` is lower for more relevant sources; Infinity means the source is off. */
   update(sources: readonly T[], rank: (s: T) => number, dt: number) {
-    const { items, weight, score, n } = this;
+    const { items, weight, score, limit: n } = this;
     for (let i = 0; i < n; i++) score[i] = items[i] === null ? Infinity : rank(items[i]!);
     for (let i = 0; i < n; i++) {
       const cur = items[i]; if (cur !== null && !(weight[i] <= 0 && score[i] === Infinity)) continue;
@@ -50,6 +53,11 @@ export class LightRig {
   private lampSlots: { light: LightSource; slot: number; pool: number }[] = [];
   realLights = POOL + 1;
 
+  /** Limits set by the graphics quality. */
+  setLimits(lamps: number, points: number, shadow: boolean) { this.u.uExtCount.value = lamps; this.ext.setLimit(lamps); this.dyn.setLimit(points); this.pool.forEach((p, i) => { p.visible = i < points; }); this.hero.visible = shadow; }
+  /** Where the shadowed lamp hangs; names its static shadows. */
+  heroKey = '';
+
   constructor(scene: THREE.Scene, private lights: Lights, private houses: House[], private table: RoomTable, private slots: Slots, private u: WorldUniforms) {
     for (let i = 0; i < POOL; i++) { const p = new THREE.PointLight(0xffffff, 0, 10, POOL_DECAY); this.pool.push(p); scene.add(p); }
     scene.add(this.near, this.hero, this.hero.target);
@@ -68,7 +76,7 @@ export class LightRig {
     const { lights, u, table } = this;
     this.outdoor.length = 0; for (const l of lights.all) if (l.kind !== 'room') this.outdoor.push(l);
     this.ext.update(this.outdoor, (l) => { const d = Math.hypot(l.x - fx, l.z - fz); return lights.lit(l) && d < reach + l.radius ? d : Infinity; }, dt);
-    const heroLight = this.heroPick.items[0], heroOn = this.heroPick.weight[0];
+    const heroLight = this.heroPick.items[0], heroOn = this.hero.visible ? this.heroPick.weight[0] : 0;
     for (let i = 0; i < EXT_LIGHTS; i++) {
       const l = this.ext.items[i], w = this.ext.weight[i], c = u.uExtCol.value[i];
       if (!l || w <= 0) { c.set(0, 0, 0); u.uExtPos.value[i].w = 0.001; continue; }
@@ -95,8 +103,8 @@ export class LightRig {
       const r = isRoom ? this.houses.find((h) => h.id === hl.houseId)!.rooms.find((q) => q.id === hl.roomId)! : null, y = isRoom ? hl.level * 3 + 2.72 : hl.y + 0.1, span = r ? Math.hypot(r.x1 - r.x0, r.z1 - r.z0) / 2 : 6;
       this.hero.color.set(hl.color); this.hero.position.set(hl.x, y, hl.z); this.hero.target.position.set(hl.x + 0.001, y - 3, hl.z); this.hero.target.updateMatrixWorld(); const a = Math.min(1.24, Math.max(0.8, Math.atan(span / 2.2))); if (Math.abs(this.hero.angle - a) > 0.001) this.hero.angle = a;
       this.hero.intensity = hw * hl.intensity * (isRoom ? 7.5 : 11); this.hero.distance = isRoom ? 14 : 16;
-      u.uHero.value.set(isRoom ? table.of(hl.roomId) : -1, hw);
+      u.uHero.value.set(isRoom && this.hero.visible ? table.of(hl.roomId) : -1, hw);
     } else { this.hero.intensity = 0; u.uHero.value.set(-1, 0); }
-    this.hero.shadow.autoUpdate = this.hero.intensity > 0;
+    this.hero.shadow.autoUpdate = this.hero.visible && this.hero.intensity > 0; this.heroKey = `${this.hero.position.x.toFixed(2)}/${this.hero.position.y.toFixed(2)}/${this.hero.position.z.toFixed(2)}/${this.hero.angle.toFixed(3)}`;
   }
 }

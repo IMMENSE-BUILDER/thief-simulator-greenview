@@ -5,8 +5,19 @@ import { type AnyLoop, LOOPS } from './loops';
 import { createMix, type Mix } from './mix';
 import { renderSfx, SFX } from './sfx';
 import { doppler, hear } from './space';
+import type { Rendered } from './worker';
 
 const MAX_VOICES = 36, RATE = 44100;
+/** Sounds finished by the worker, which starts with the page so they are ready before the title is. */
+const rendered = new Map<string, Float32Array[]>();
+let rendering = false;
+if (typeof Worker !== 'undefined') {
+  const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  rendering = true;
+  w.onmessage = ({ data: m }: MessageEvent<Rendered>) => { rendered.set(`${m.kind}:${m.id}`, m.takes); };
+  w.onerror = () => { rendering = false; };
+  w.postMessage(RATE);
+}
 interface LoopVoice {
   id: AnyLoop; src: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; lp: BiquadFilterNode;
   volume: number; rate: number; x?: number; z?: number;
@@ -28,14 +39,14 @@ export function createAudio(ctx: GameContext): AudioService & System & { debug: 
   const toBuffer = (d: Float32Array) => { const b = ac!.createBuffer(1, d.length, RATE); b.getChannelData(0).set(d); return b; };
   const take = (id: SfxId) => {
     let list = takes.get(id);
-    if (!list) { list = Array.from({ length: SFX[id].takes ?? 1 }, (_, i) => toBuffer(renderSfx(id, i, RATE))); takes.set(id, list); }
+    if (!list) { list = (rendered.get(`sfx:${id}`) ?? Array.from({ length: SFX[id].takes ?? 1 }, (_, i) => renderSfx(id, i, RATE))).map(toBuffer); rendered.delete(`sfx:${id}`); takes.set(id, list); }
     // Never the same take twice in a row.
     let k = Math.floor(Math.random() * list.length);
     if (list.length > 1 && k === last.get(id)) k = (k + 1) % list.length;
     last.set(id, k);
     return list[k];
   };
-  const loopBuffer = (id: AnyLoop) => { let b = loopBuf.get(id); if (!b) { b = toBuffer(LOOPS[id].make(RATE)); loopBuf.set(id, b); } return b; };
+  const loopBuffer = (id: AnyLoop) => { let b = loopBuf.get(id); if (!b) { b = toBuffer(rendered.get(`loop:${id}`)?.[0] ?? LOOPS[id].make(RATE)); rendered.delete(`loop:${id}`); loopBuf.set(id, b); } return b; };
 
   const unlock = () => {
     if (!ac) {
@@ -44,7 +55,7 @@ export function createAudio(ctx: GameContext): AudioService & System & { debug: 
       ac = new AC({ latencyHint: 'interactive' });
       mix = createMix(ac);
       mix.master.gain.value = master;
-      // Render ahead a little per frame so the first door or dog does not hitch.
+      // Without a worker, render ahead a little per frame so the first door or dog does not hitch.
       for (const id of Object.keys(SFX) as SfxId[]) queue.push(() => { if (!takes.has(id)) take(id); });
       for (const id of Object.keys(LOOPS) as AnyLoop[]) queue.push(() => { loopBuffer(id); });
     }
@@ -194,7 +205,7 @@ export function createAudio(ctx: GameContext): AudioService & System & { debug: 
       updateLoops(dt);
       mix.roomWet.gain.setTargetAtTime(indoor ? 0.75 : 0.1, ac.currentTime, 0.3);
       const t0 = performance.now();
-      while (queue.length && performance.now() - t0 < 2) queue.shift()!();
+      while (!rendering && queue.length && performance.now() - t0 < 2) queue.shift()!();
     },
     debug: { peak() { if (!mix) return 0; mix.tap.getFloatTimeDomainData(samples); let m = 0; for (const s of samples) m = Math.max(m, Math.abs(s)); return m; }, voices: () => voices.length, loops: () => [...loops].filter(([, v]) => v.volume > 0.01).map(([k]) => k), tension: () => tension },
   };

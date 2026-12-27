@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Furniture, FencePiece, House } from '../core/types';
 import type { WorldModel } from '../core/world';
-import { Builder, type BatchId } from './builder';
+import { Builder, SHADOW_OUT } from './builder';
 import { VIEW_TAN, approach } from './cutaway';
 import type { MaterialLib, MatId } from './materials';
 import type { Slots } from './slots';
@@ -23,6 +23,10 @@ function crown(b: Builder, mat: 'leaf' | 'needle', blobs: { c: V3; r: V3; n: num
   }
   const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); s.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); s.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2)); s.setAttribute('color', new THREE.Float32BufferAttribute(g.k, 3)); s.setIndex(g.i);
   extras.set(b, [...(extras.get(b) ?? []), [mat, s]]);
+}
+/** Every second leaf card; enough for the shadow of a crown. */
+function thin(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), ix = src.getIndex()!, idx: number[] = []; for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, src.getAttribute(a)); for (let i = 0; i < ix.count; i += 12) for (let k = 0; k < 6; k++) idx.push(ix.getX(i + k)); g.setIndex(idx); return g;
 }
 const extras = new Map<Builder, [MatId, THREE.BufferGeometry][]>();
 
@@ -53,6 +57,7 @@ export interface TreeSlot { x: number; z: number; h: number; r: number; slot: nu
 export class Foliage {
   readonly group = new THREE.Group();
   readonly trees: TreeSlot[] = [];
+  private tufts: THREE.InstancedMesh[] = [];
   private lists = new Map<string, Inst[]>();
   private models = new Map<string, Builder>();
 
@@ -85,16 +90,25 @@ export class Foliage {
   build() {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     for (const [name, all] of this.lists) {
-      const b = this.models.get(name)!, parts: [MatId, THREE.BufferGeometry][] = [...(extras.get(b) ?? [])]; for (const id of b.sinks.keys()) parts.push([id as MatId, b.geometry(id as BatchId, false)!]);
+      const b = this.models.get(name)!, parts: [MatId | 'solid', THREE.BufferGeometry][] = [...(extras.get(b) ?? [])], stem = b.casterGeometry('shell', false); for (const key of b.sinks.keys()) parts.push([key.split('/')[1].replace('+', '') as MatId, b.geometry(key, false)!]);
       const chunks = new Map<number, Inst[]>(); for (const i of all) { const k = Math.floor((i.x + 120) / 44) * 2 + (i.z > 0 ? 1 : 0), l = chunks.get(k); if (l) l.push(i); else chunks.set(k, [i]); }
       for (const [k, list] of chunks) for (const [mat, src] of parts) {
-        const g = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'uv', 'color']) g.setAttribute(a, src.getAttribute(a)); g.setIndex(src.getIndex()); const meta = new Uint16Array(list.length * 2); list.forEach((i, n) => { meta[n * 2] = i.slot; }); g.setAttribute('aMeta', new THREE.InstancedBufferAttribute(meta, 2));
-        const mesh = new THREE.InstancedMesh(g, this.lib.get(mat), list.length); mesh.name = `foliage.${name}.${k}`; list.forEach((i, n) => { m.compose(new THREE.Vector3(i.x, i.y, i.z), q.setFromAxisAngle(up, i.yaw), new THREE.Vector3(i.sx, i.sy, i.sz)); mesh.setMatrixAt(n, m); mesh.setColorAt(n, c.set(mat === 'bark' || mat === 'dirt' ? 0xffffff : i.tint)); });
-        mesh.castShadow = this.lib.castsShadow(mat); mesh.receiveShadow = true; mesh.customDepthMaterial = this.lib.depth(mat); mesh.matrixAutoUpdate = false; mesh.computeBoundingSphere(); this.group.add(mesh);
+        const g = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'uv', 'color', 'aSurf']) if (src.hasAttribute(a)) g.setAttribute(a, src.getAttribute(a)); g.setIndex(src.getIndex()); const meta = new Uint16Array(list.length * 2); list.forEach((i, n) => { meta[n * 2] = i.slot; }); g.setAttribute('aMeta', new THREE.InstancedBufferAttribute(meta, 2));
+        const mesh = new THREE.InstancedMesh(g, this.lib.get(mat), list.length); mesh.name = `foliage.${name}.${k}`; list.forEach((i, n) => { m.compose(new THREE.Vector3(i.x, i.y, i.z), q.setFromAxisAngle(up, i.yaw), new THREE.Vector3(i.sx, i.sy, i.sz)); mesh.setMatrixAt(n, m); mesh.setColorAt(n, c.set(mat === 'solid' || mat === 'dirt' ? 0xffffff : i.tint)); });
+        mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.computeBoundingSphere(); this.group.add(mesh); if (name === 'tuft') this.tufts.push(mesh);
+        if (mat === 'leaf' || mat === 'needle') this.shade(mesh, thin(g), mat, meta);
       }
+      if (stem) for (const [k, list] of chunks) { const twin = this.group.children.find((o) => o.name === `foliage.${name}.${k}`) as THREE.InstancedMesh; this.shade(twin, stem.clone(), 'solid', new Uint16Array(list.length * 2)); }
     }
     this.lists.clear();
   }
+  /** Shadow-only copy of an instanced batch with its own, simpler geometry. */
+  private shade(of: THREE.InstancedMesh, g: THREE.BufferGeometry, mat: MatId | 'solid', meta: Uint16Array) {
+    g.setAttribute('aMeta', new THREE.InstancedBufferAttribute(meta, 2)); const m = new THREE.InstancedMesh(g, mat === 'solid' ? this.lib.caster : this.lib.get(mat), of.count); m.instanceMatrix = of.instanceMatrix; m.name = `${of.name}.shadow`;
+    m.castShadow = true; m.customDepthMaterial = this.lib.depth(mat); m.layers.set(SHADOW_OUT); m.matrixAutoUpdate = false; m.boundingSphere = of.boundingSphere; this.group.add(m);
+  }
+  /** Loose grass is left out when zoomed far out or on low quality. */
+  setGrass(on: boolean) { for (const m of this.tufts) m.visible = on; }
   /** Fade trees that stand between the camera and the player, or in front of the open house. */
   update(dt: number, px: number, py: number, pz: number, cx: number, cz: number, open: House | null) {
     for (const t of this.trees) {
@@ -103,7 +117,7 @@ export class Foliage {
       const reach = t.r + 1.6, along = (px - gx) * cx + (pz - gz) * cz, side = (px - gx) * -cz + (pz - gz) * cx, ahead = (t.x - px) * cx + (t.z - pz) * cz;
       if (ahead > 0.3 && Math.abs(side) < reach && along > -t.r * 1.9 - 1.5 && along < s + 0.8) hide = 1;
       if (f && ahead > 0) { for (const k of [0, 0.5, 1]) { const x = t.x - cx * s * k, z = t.z - cz * s * k; if (x > f.x0 - t.r && x < f.x1 + t.r && z > f.z0 - t.r && z < f.z1 + t.r) hide = 1; } }
-      const a = approach(t.alpha, hide ? 0.05 : 1, 6, 0.6, dt); if (a !== t.alpha) { t.alpha = a; this.slots.setAlpha(t.slot, a); }
+      const a = approach(t.alpha, hide ? 0.1 : 1, 6, 0.6, dt); if (a !== t.alpha) { t.alpha = a; this.slots.setAlpha(t.slot, a); }
     }
   }
 }
