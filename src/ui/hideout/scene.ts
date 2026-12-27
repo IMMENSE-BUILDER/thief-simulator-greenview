@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mulberry } from '../../audio/dsp';
 import type { GearId, HeldItem } from '../../core/types';
@@ -82,7 +83,15 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
   add('binoculars', lay(tube(0.055, 0.14, M.black, -0.58, 0.34, 0.08)), lay(tube(0.055, 0.14, M.black, -0.44, 0.34, 0.08)), bar(-0.51, 0.36, 0.1, 0.05, M.darkSteel)); add('stethoscope', mesh(new THREE.TorusGeometry(0.12, 0.012, 8, 28), M.black, -0.12, 0.38, 0.02), lay(tube(0.045, 0.03, M.steel, -0.12, 0.2, 0.03)));
   add('hackdevice', bar(0.25, 0.32, 0.18, 0.3, M.darkSteel), bar(0.25, 0.38, 0.14, 0.1, new THREE.MeshStandardMaterial({ color: 0x0b2a33, emissive: 0x2a93ad, emissiveIntensity: 0.7 }))); add('jammer', bar(0.62, 0.28, 0.15, 0.24, M.black), bar(0.62, 0.48, 0.012, 0.18, M.steel), orb(0.018, M.red, 0.62, 0.28, 0.045)); add('nightvision', lay(tube(0.05, 0.13, M.darkSteel, 0.94, 0.33, 0.07)), lay(tube(0.05, 0.13, M.darkSteel, 1.08, 0.33, 0.07)), bar(1.01, 0.42, 0.3, 0.05, M.black));
   tools.add(...[0, 1, 2, 3, 4, 5].map((i) => bar(1.4 + i * 0.1, 0.28 - i * 0.025, 0.032, 0.42 - i * 0.05, M.steel)), bar(-0.75, -0.3, 0.6, 0.12, M.steel), bar(-1.1, -0.3, 0.14, 0.17, M.wood), bar(0.4, -0.3, 0.035, 0.4, M.wood), bar(0.4, -0.1, 0.18, 0.07, M.darkSteel), bar(0.75, -0.3, 0.04, 0.34, M.blue), bar(0.92, -0.32, 0.04, 0.3, M.red));
-  const packs = new THREE.Group(); packs.position.set(-0.35, 0, Z0 + 0.55); scene.add(packs); const bag = (h: number, mat: THREE.Material) => { const g = new THREE.Group(); g.add(mesh(new THREE.SphereGeometry(0.5, 18, 14), mat, 0, h * 0.5, 0, 0.42, h, 0.3), mesh(new THREE.SphereGeometry(0.5, 14, 10), mat, 0, h * 0.35, 0.14, 0.32, h * 0.45, 0.14)); return g; }; const bag2 = bag(0.55, M.blue), bag3 = bag(0.78, M.black); bag3.position.x = 0.42; packs.add(bag2, bag3); hang.backpack_2 = bag2; hang.backpack_3 = bag3;
+  const packs = new THREE.Group(); packs.position.set(-0.35, 0, Z0 + 0.55); scene.add(packs); 
+  const bag = (h: number, mat: THREE.Material) => {
+    const g = new THREE.Group(), shell = new RoundedBoxGeometry(1, 1, 1, 6, 0.28), pocket = new RoundedBoxGeometry(1, 1, 1, 5, 0.22), loop = new THREE.TorusGeometry(0.055, 0.012, 8, 18, Math.PI);
+    g.add(mesh(shell, mat, 0, h * 0.5, 0, 0.36, h, 0.24), mesh(pocket, mat, 0, h * 0.3, 0.13, 0.28, h * 0.42, 0.12), mesh(loop, M.rubber, 0, h * 0.98, -0.04), box(0.23, 0.012, 0.01, M.steel, 0, h * 0.45, 0.19), box(0.29, 0.012, 0.01, M.steel, 0, h * 0.72, 0.121));
+    for (const x of [-0.1, 0.1]) g.add(box(0.026, h * 0.3, 0.012, M.rubber, x, h * 0.7, 0.122), box(0.032, 0.03, 0.016, M.steel, x, h * 0.57, 0.126));
+    for (const x of [-0.185, 0.185]) g.add(mesh(pocket, mat, x, h * 0.26, 0, 0.07, h * 0.34, 0.17));
+    g.rotation.x = -0.09; return g;
+  };
+  const bag2 = bag(0.55, M.blue), bag3 = bag(0.78, M.black); bag3.position.x = 0.42; packs.add(bag2, bag3); hang.backpack_2 = bag2; hang.backpack_3 = bag3;
   const shoes = new THREE.Group(); for (const x of [0, 0.15]) shoes.add(box(0.1, 0.07, 0.28, M.black, x, 0.065, 0), box(0.1, 0.03, 0.29, M.paper, x, 0.015, 0), box(0.09, 0.07, 0.12, M.black, x, 0.12, -0.07)); shoes.position.set(-4.4, 0.33, Z0 + 0.45); scene.add(shoes); hang.sneakers = shoes;
 
   const shelfWood = new THREE.MeshStandardMaterial({ map: T.wood([112, 88, 62], 23), roughness: 0.75 }), LEVELS = [0.28, 0.98, 1.68, 2.38], shelfZ = [-1.6, 4];
