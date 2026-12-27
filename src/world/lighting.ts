@@ -48,8 +48,13 @@ export class LightRig {
   private neighbours = new Map<string, { room: string; open: () => boolean }[]>();
   private c = new THREE.Color();
   private lampSlots: { light: LightSource; slot: number; pool: number }[] = [];
-  private odd = false; private mapped: LightSource | null = null;
   realLights = POOL + 1;
+
+  /** Limits set by the graphics quality. */
+  setLimits(lamps: number, points: number, shadow: boolean) { this.u.uExtCount.value = lamps; this.points = points; this.pool.forEach((p, i) => { p.visible = i < points; }); this.hero.visible = shadow; }
+  private points = POOL;
+  /** Where the shadowed lamp hangs; names its static shadows. */
+  heroKey = '';
 
   constructor(scene: THREE.Scene, private lights: Lights, private houses: House[], private table: RoomTable, private slots: Slots, private u: WorldUniforms) {
     for (let i = 0; i < POOL; i++) { const p = new THREE.PointLight(0xffffff, 0, 10, POOL_DECAY); this.pool.push(p); scene.add(p); }
@@ -85,7 +90,7 @@ export class LightRig {
     }
     // Real lights only serve things that move: people, loot, vehicles.
     this.dyn.update(lights.all, (l) => { if (!lights.lit(l)) return Infinity; const d = Math.hypot(l.x - player.x, l.z - player.z, (l.level - player.level) * 5); if (d > reach + l.radius) return Infinity; return l.kind === 'room' ? (l.houseId === open ? d : Infinity) : player.room ? d + 6 : d; }, dt);
-    this.pool.forEach((p, i) => { const l = this.dyn.items[i]; if (!l) { p.intensity = 0; return; } p.color.set(l.color); p.position.set(l.x, l.y, l.z); p.distance = l.radius * 1.5; p.intensity = this.dyn.weight[i] * l.intensity * (l.kind === 'room' ? 13 : 26) * (l === heroLight ? 1 - 0.5 * heroOn : 1); });
+    this.pool.forEach((p, i) => { const l = this.dyn.items[i]; if (!l || i >= this.points) { p.intensity = 0; return; } p.color.set(l.color); p.position.set(l.x, l.y, l.z); p.distance = l.radius * 1.5; p.intensity = this.dyn.weight[i] * l.intensity * (l.kind === 'room' ? 13 : 26) * (l === heroLight ? 1 - 0.5 * heroOn : 1); });
     // A faint cool light from the camera side keeps the thief readable in the dark.
     this.near.position.set(player.x + u.uCamDir.value.x * 1.6 + u.uCamDir.value.y * 0.9, player.y + 2.6, player.z + u.uCamDir.value.y * 1.6 - u.uCamDir.value.x * 0.9); this.near.intensity = player.shown ? 3.2 * night + 0.5 : 0;
 
@@ -96,9 +101,8 @@ export class LightRig {
       const r = isRoom ? this.houses.find((h) => h.id === hl.houseId)!.rooms.find((q) => q.id === hl.roomId)! : null, y = isRoom ? hl.level * 3 + 2.72 : hl.y + 0.1, span = r ? Math.hypot(r.x1 - r.x0, r.z1 - r.z0) / 2 : 6;
       this.hero.color.set(hl.color); this.hero.position.set(hl.x, y, hl.z); this.hero.target.position.set(hl.x + 0.001, y - 3, hl.z); this.hero.target.updateMatrixWorld(); const a = Math.min(1.24, Math.max(0.8, Math.atan(span / 2.2))); if (Math.abs(this.hero.angle - a) > 0.001) this.hero.angle = a;
       this.hero.intensity = hw * hl.intensity * (isRoom ? 7.5 : 11); this.hero.distance = isRoom ? 14 : 16;
-      u.uHero.value.set(isRoom ? table.of(hl.roomId) : -1, hw);
+      u.uHero.value.set(isRoom && this.hero.visible ? table.of(hl.roomId) : -1, hw);
     } else { this.hero.intensity = 0; u.uHero.value.set(-1, 0); }
-    // A lamp stands still, so its map is redrawn on the frames between the moon's; a new lamp gets one at once.
-    const s = this.hero.shadow; this.odd = !this.odd; s.autoUpdate = false; if (this.hero.intensity > 0 && (!this.odd || hl !== this.mapped)) { s.needsUpdate = true; this.mapped = hl; }
+    this.hero.shadow.autoUpdate = this.hero.visible && this.hero.intensity > 0; this.heroKey = `${this.hero.position.x.toFixed(2)}/${this.hero.position.y.toFixed(2)}/${this.hero.position.z.toFixed(2)}/${this.hero.angle.toFixed(3)}`;
   }
 }

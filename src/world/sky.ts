@@ -17,6 +17,8 @@ const KEYS: Key[] = [
 /** Hours at which the light in the sky changes from sun to moon and back. */
 const RISE = 5.5, SET = 19.5;
 const RAD = Math.PI / 180;
+/** Metres the view may drift inside the shadow frustum. */
+const SLACK = 7;
 
 /** Direction towards the sun or moon, and how strong its handover fade is (0 at sunrise and sunset). */
 export function celestial(h: number, out: THREE.Vector3): number {
@@ -48,20 +50,28 @@ export class Sky {
     const s = this.sun.shadow; this.sun.castShadow = true; s.mapSize.set(2048, 2048); s.bias = -0.0004; s.normalBias = 0.035; s.radius = 3; s.camera.near = 1; s.camera.far = 150;
     scene.add(this.sun, this.sun.target, this.hemi);
   }
-  private odd = false; private mapHalf = 0;
-  update(time: number, fx: number, fy: number, fz: number, half: number) {
+  /** Changes whenever the static shadows of the sun or moon have to be drawn again. */
+  shadowKey = '';
+  private depth = 0;
+  /** Direction the shadows are drawn from: follows the sky in steps too small to see. */
+  private cast = new THREE.Vector3();
+  private centre = { u: NaN, v: NaN, w: 0, half: 0 };
+
+  update(time: number, fx: number, fy: number, fz: number, reach: number) {
     const h = hourOf(time); let i = 0; while (i + 2 < KEYS.length && KEYS[i + 1].h <= h) i++;
     const a = KEYS[i], b = KEYS[i + 1], t = Math.min(1, Math.max(0, (h - a.h) / (b.h - a.h))), mix = (p: number, q: number) => p + (q - p) * t, col = (out: THREE.Color, p: number, q: number) => out.set(p).lerp(this.c.set(q), t);
     const k = celestial(h, this.dir);
     this.sun.intensity = mix(a.dir, b.dir) * k; col(this.sun.color, a.dirC, b.dirC); this.hemi.intensity = mix(a.hemi, b.hemi); col(this.hemi.color, a.sky, b.sky); col(this.hemi.groundColor, a.ground, b.ground); col(this.haze, a.haze, b.haze);
     this.night = Math.min(1, Math.max(0, h < 12 ? (7 - h) / 2 : (h - 18.6) / 2));
-    // Keep the shadow map still relative to the world by snapping its centre to texels.
-    this.right.set(0, 1, 0).cross(this.dir).normalize(); this.up.copy(this.dir).cross(this.right).normalize();
-    const texel = (half * 2) / this.sun.shadow.mapSize.x, u = Math.round((fx * this.right.x + fy * this.right.y + fz * this.right.z) / texel) * texel, v = Math.round((fx * this.up.x + fy * this.up.y + fz * this.up.z) / texel) * texel, w = fx * this.dir.x + fy * this.dir.y + fz * this.dir.z;
-    this.sun.target.position.copy(this.right).multiplyScalar(u).addScaledVector(this.up, v).addScaledVector(this.dir, w); this.sun.position.copy(this.sun.target.position).addScaledVector(this.dir, 75); this.sun.target.updateMatrixWorld();
+    // The shadow frustum is a little larger than the view and only moves when the view nears its edge, so its static part can be kept.
+    if (this.cast.dot(this.dir) < 0.99999) this.cast.copy(this.dir);
+    const d3 = this.cast; this.right.set(0, 1, 0).cross(d3).normalize(); this.up.copy(d3).cross(this.right).normalize();
+    const half = [28, 42, 60].find((v) => v >= reach + SLACK) ?? 60, at = this.centre, u = fx * this.right.x + fy * this.right.y + fz * this.right.z, v = fx * this.up.x + fy * this.up.y + fz * this.up.z;
+    if (at.half !== half || !(Math.abs(u - at.u) < SLACK && Math.abs(v - at.v) < SLACK)) { at.u = Math.round(u); at.v = Math.round(v); at.half = half; }
+    at.w = fx * d3.x + fy * d3.y + fz * d3.z;
+    const key = `${at.u}/${at.v}/${half}/${d3.x.toFixed(5)}/${d3.z.toFixed(5)}`; if (key !== this.shadowKey) { this.shadowKey = key; this.depth = at.w; }
+    this.sun.target.position.copy(this.right).multiplyScalar(at.u).addScaledVector(this.up, at.v).addScaledVector(d3, this.depth); this.sun.position.copy(this.sun.target.position).addScaledVector(d3, 75); this.sun.target.updateMatrixWorld();
     const cam = this.sun.shadow.camera; if (cam.right !== half) { cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.updateProjectionMatrix(); }
-    // The biggest pass by draw calls: redraw it every other frame unless the view changed size or the light jumped.
-    const s = this.sun.shadow; this.odd = !this.odd; s.autoUpdate = false; if (this.odd || half !== this.mapHalf) { s.needsUpdate = true; this.mapHalf = half; }
     // The reflection map follows the sky in small steps.
     const e = this.hemi.color, m = mix(a.env, b.env), d = Math.abs(e.r * m - this.stamp.r) + Math.abs(e.g * m - this.stamp.g) + Math.abs(e.b * m - this.stamp.b);
     if (d > 0.035) { this.stamp.setRGB(e.r * m, e.g * m, e.b * m); this.domeU.uSky.value.copy(this.stamp); this.domeU.uGround.value.copy(this.hemi.groundColor).multiplyScalar(m); this.domeU.uGlow.value.copy(this.sun.color).multiplyScalar(this.sun.intensity); const old = this.env; this.env = this.pmrem.fromScene(this.dome, 0, 0.1, 60); this.scene.environment = this.env.texture; old?.dispose(); }
