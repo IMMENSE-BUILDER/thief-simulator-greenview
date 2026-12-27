@@ -1,0 +1,68 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { STORY_H } from '../src/core/types';
+import { WorldModel } from '../src/core/world';
+import { HOUSES } from '../src/data/compile';
+import { Cutaway, LOW_WALL, facing, largestRects, minusRect, wallIsLow, type HouseSlots } from '../src/world/cutaway';
+import { SlotPicker } from '../src/world/lighting';
+import { CameraRig } from '../src/world/rig';
+import { celestial } from '../src/world/sky';
+import { Slots } from '../src/world/slots';
+
+const world = new WorldModel(HOUSES);
+const TURNS = [0, 1, 2, 3].map((q) => Math.PI / 4 + (q * Math.PI) / 2);
+const still = (x: number, z: number, y = 0) => ({ x, y, z, vx: 0, vz: 0, driving: false });
+
+describe('camera', () => {
+  it.each(TURNS.map((_, i) => i))('picks the ground point it projects, after %i turns', (n) => {
+    const rig = new CameraRig(); for (let i = 0; i < n; i++) rig.rotate(1);
+    for (let i = 0; i < 90; i++) rig.update(1 / 30, still(12, -7), 16 / 9);
+    for (const level of [0, 1] as const) {
+      const s = rig.project(15.5, level * STORY_H, -4.25, 1920, 1080), p = rig.pick(s.x, s.y, 1920, 1080, level);
+      expect(p.x).toBeCloseTo(15.5, 3); expect(p.z).toBeCloseTo(-4.25, 3); expect(s.visible).toBe(true);
+    }
+  });
+});
+
+describe('cutaway', () => {
+  const rig = () => { const slots = new Slots(), hs = HOUSES.map((h): HouseSlots => ({ house: h, top: h.stories * STORY_H + 3, roof: slots.alloc(), lowRoof: slots.alloc(), level: [slots.alloc(), slots.alloc()], walls: h.walls.map((wall) => ({ wall, slot: slots.alloc() })), followers: [] })); return { slots, hs, cut: new Cutaway(slots, hs, world.rooms) }; };
+  it.each(TURNS)('lowers every exterior wall facing the camera and keeps the far ones (azimuth %f)', (a) => {
+    const { slots, hs, cut } = rig(), cx = Math.sin(a), cz = Math.cos(a);
+    for (const h of hs) for (const level of h.house.stories === 2 ? [0, 1] as const : [0] as const) {
+      const room = h.house.rooms.find((r) => r.level === level && r.kind !== 'balcony')!;
+      for (let i = 0; i < 120; i++) cut.update(1 / 30, h.house.id, level, room.id, cx, cz);
+      expect(slots.alpha(h.roof)).toBe(0); expect(slots.alpha(h.level[1])).toBe(level);
+      for (const w of h.walls) if (w.wall.level === level && w.wall.kind === 'exterior') {
+        const f = facing(w.wall, world.rooms, null), toCam = f * (w.wall.axis === 'x' ? cz : cx) > 0, height = slots.clip(w.slot) - level * STORY_H;
+        if (toCam) expect(height).toBeCloseTo(LOW_WALL); else expect(height).toBeGreaterThan(2.69);
+        expect(wallIsLow(w.wall, world.rooms, null, cx, cz)).toBe(toCam);
+      }
+    }
+  });
+  it('moves clip heights gradually and closes the house again', () => {
+    const { slots, hs, cut } = rig(), h = hs[3], room = h.house.rooms[0]; let last = cut.sliceOf(h.house.id), step = 0;
+    for (let i = 0; i < 120; i++) { cut.update(1 / 60, h.house.id, 0, room.id, 0.7, 0.7); const s = cut.sliceOf(h.house.id); step = Math.max(step, last - s); last = s; }
+    expect(step).toBeLessThan(1);
+    for (let i = 0; i < 240; i++) cut.update(1 / 60, null, 0, null, 0.7, 0.7);
+    expect(slots.alpha(h.roof)).toBe(1); expect(slots.clip(h.roof)).toBeGreaterThan(h.top);
+  });
+});
+
+it('splits floor areas without gaps or overlap', () => {
+  const area = (r: { x0: number; x1: number; z0: number; z1: number }) => (r.x1 - r.x0) * (r.z1 - r.z0), sum = (l: Parameters<typeof area>[0][]) => l.reduce((s, r) => s + area(r), 0);
+  expect(sum(largestRects([{ x0: 0, z0: 0, x1: 4, z1: 4 }, { x0: 4, z0: 0, x1: 6, z1: 2 }]))).toBeCloseTo(20);
+  expect(sum(minusRect({ x0: 0, z0: 0, x1: 4, z1: 4 }, { x0: 1, z0: 1, x1: 2, z1: 3 }))).toBeCloseTo(14);
+});
+
+it('hands light slots over without a jump in brightness', () => {
+  const p = new SlotPicker<string>(1); let at = 0; const rank = (s: string) => (s === 'a' ? Math.abs(at) : Math.abs(at - 10));
+  for (let i = 0; i < 120; i++) p.update(['a', 'b'], rank, 1 / 60);
+  expect(p.weightOf('a')).toBe(1); at = 10; let before = 1;
+  for (let i = 0; i < 240; i++) { p.update(['a', 'b'], rank, 1 / 60); const w = p.weight[0]; expect(Math.abs(w - before)).toBeLessThan(0.15); before = w; }
+  expect(p.weightOf('b')).toBe(1);
+});
+
+it('keeps the sun or moon above the horizon and fades it at the handover', () => {
+  const v = new THREE.Vector3(); for (let h = 0; h < 24; h += 0.1) { celestial(h, v); expect(v.y).toBeGreaterThan(0.2); expect(v.length()).toBeCloseTo(1); }
+  expect(celestial(5.5, v)).toBeCloseTo(0); expect(celestial(19.5, v)).toBeCloseTo(0); expect(celestial(12, v)).toBe(1);
+});

@@ -11,7 +11,7 @@ export function createPlayer(ctx: GameContext): System & { character: Character 
   const { state, input, world, bus } = ctx;
   const character = ctx.createCharacter('thief');
   ctx.view.add(character.group, 0, null);
-  let stride = 0, vx = 0, vz = 0, placed = '';
+  let stride = 0, vx = 0, vz = 0, placed = '', lastY = 0;
 
   const update = (dt: number) => {
     const p = state.player;
@@ -55,8 +55,11 @@ export function createPlayer(ctx: GameContext): System & { character: Character 
       }
     } else if (!p.vehicle) p.speed = 0;
 
-    const pose: Pose = p.busy ? (p.crouch ? 'crouch' : 'pick') : heavy ? 'carry' : p.crouch ? (p.speed > 0.2 ? 'crouchwalk' : 'crouch') : p.sprint && p.speed > 1 ? 'run' : p.speed > 0.2 ? 'walk' : p.flashlight ? 'aim_light' : 'idle';
-    if (!p.busy) character.setPose(pose, p.speed);
+    const climbing = p.busy && Math.abs(p.y - lastY) > dt * 0.4;
+    lastY = p.y;
+    const pose: Pose = climbing ? 'climb' : p.busy ? (p.crouch ? 'crouch' : 'pick') : heavy ? 'carry' : p.crouch ? (p.speed > 0.2 ? 'crouchwalk' : 'crouch') : p.sprint && p.speed > 1 ? 'run' : p.speed > 0.2 ? 'walk' : p.flashlight ? 'aim_light' : 'idle';
+    if (!p.busy || climbing) character.setPose(pose, p.speed);
+    character.setTorch?.(p.flashlight && !p.hiddenIn);
     character.group.position.set(p.x, p.y, p.z);
     character.group.rotation.y = p.yaw;
     character.update(dt);
