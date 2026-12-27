@@ -117,7 +117,7 @@ export function createView(ctx: GameContext): ViewService & System & { render():
   const updateSecurity = (dt: number) => {
     for (const h of built) {
       const hs = state.houses[h.slots.house.id];
-      for (const k of h.breakers) { const off = (hs.powerOff[k.def.power] ?? 0) > 0, a = approach(k.t ?? 0, off ? 1 : 0, 0, 2.2, dt); k.t = a; slots.setAngle(k.door, -1.9 * a); slots.setGlow(k.ok, off ? 0.04 : 1.6); slots.setGlow(k.bad, off ? 1.2 + 0.8 * Math.sin(clock * 6) : 0.04); }
+      for (const k of h.breakers) { const off = (hs.powerOff[k.def.power] ?? 0) > 0, a = approach(k.t ?? 0, off ? 1 : 0, 0, 2.2, dt); if (a !== k.t) moved++; k.t = a; slots.setAngle(k.door, -1.9 * a); slots.setGlow(k.ok, off ? 0.04 : 1.6); slots.setGlow(k.bad, off ? 1.2 + 0.8 * Math.sin(clock * 6) : 0.04); }
       if (h.alarm) { const p = ctx.lights.powered(h.slots.house.id, h.slots.house.lights[0]?.power ?? null), blink = hs.alarmTripped ? +(clock * 5 % 1 > 0.5) : hs.entryDelay !== null ? +(clock * 2.5 % 1 > 0.5) : 1; slots.setGlow(h.alarm.armed, p && hs.alarmArmed ? 2.4 * blink : p && hs.alarmTripped ? 2.4 * blink : 0.05); slots.setGlow(h.alarm.clear, p && !hs.alarmArmed && !hs.alarmTripped ? 2 : 0.05); slots.setGlow(h.alarm.screen, p ? 1 : 0.03); }
     }
     let near = false; for (const v of Object.values(state.vehicles)) if (v.available && Math.abs(v.x - 88) < 13 && Math.abs(v.z) < 5) near = true;
