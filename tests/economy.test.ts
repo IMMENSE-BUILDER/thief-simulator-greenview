@@ -6,7 +6,7 @@ import type { GearId, HeldItem, HouseId, ItemId } from '../src/core/types';
 import { WorldModel } from '../src/core/world';
 import { HOUSES } from '../src/data/compile';
 import { ITEMS } from '../src/data/items';
-import { createEconomy, houseProgress, nextHour } from '../src/economy';
+import { completion, createEconomy, houseProgress, nextHour } from '../src/economy';
 import { conditions, CONTRACTS, contractById, dailyOrders, matchContract, SCORES } from '../src/economy/contracts';
 import { assignSlot, GEAR, gearById } from '../src/economy/gear';
 import { fineFor, pawnPrice, restock, wantedCategory } from '../src/economy/market';
@@ -30,6 +30,8 @@ const steal = (g: ReturnType<typeof setup>, house: HouseId, item: ItemId, where:
   g.bus.emit('lootTaken', { loot: l });
   return held;
 };
+/** Everything still in the house, as if carried out over several visits. */
+const stealRest = (g: ReturnType<typeof setup>, house: HouseId) => { for (const l of HOUSES.find((h) => h.id === house)!.loot) if (!l.taken) steal(g, house, l.item); };
 beforeEach(() => { mem.clear(); });
 
 describe('catalogues', () => {
@@ -58,7 +60,7 @@ describe('catalogues', () => {
 
 describe('progression', () => {
   it('lets each house pay for what the next one needs', () => {
-    const need: [HouseId, GearId[]][] = [['h102', ['binoculars', 'glasscutter']], ['h103', ['backpack_2', 'stethoscope', 'sneakers']], ['h104', ['hackdevice', 'trunk_2']], ['h105', ['lockpick_pro', 'jammer', 'nightvision']], ['h106', ['backpack_3', 'trunk_3']]];
+    const need: [HouseId, GearId[]][] = [['h102', ['binoculars', 'glasscutter']], ['h103', ['backpack_2', 'sneakers']], ['h104', ['stethoscope', 'trunk_2']], ['h105', ['lockpick_pro', 'hackdevice', 'jammer']], ['h106', ['backpack_3', 'nightvision']]];
     let cash = 150;
     need.forEach(([, gear], i) => {
       const h = HOUSES[i];
@@ -85,11 +87,14 @@ describe('run flow', () => {
     expect(g.state.cash).toBe(before + total);
     expect(g.state.stash).toEqual([]);
   });
-  it('completes a house once its whole score is home', () => {
+  it('completes a house once its score and most of its value are home', () => {
     const g = setup();
     steal(g, 'h101', 'stamp_album'); g.eco.enterHideout(false);
     expect(g.state.houses.h101.completed).toBe(false);
     g.eco.leaveHideout(); steal(g, 'h101', 'laptop'); g.eco.enterHideout(false);
+    expect(g.state.houses.h101.completed).toBe(false);
+    expect(completion(HOUSES[0], g.state.houses.h101.secured)).toBeGreaterThan(0.6);
+    g.eco.leaveHideout(); stealRest(g, 'h101'); g.eco.enterHideout(false);
     expect(g.eco.summary!.completed).toEqual(['h101']);
     expect(houseProgress(HOUSES[0], g.state.houses.h101.secured)).toBeGreaterThan(0.1);
   });
@@ -97,6 +102,7 @@ describe('run flow', () => {
     const g = setup();
     g.state.player.vehicle = 'sports';
     for (const i of ['painting_master', 'gold_bar', 'faberge_egg'] as const) steal(g, 'h106', i);
+    stealRest(g, 'h106');
     g.eco.enterHideout(false);
     expect(g.state.stash.filter((i) => i.item === 'sports_car')).toHaveLength(1);
     expect(g.eco.endingDue).toBe(true);
@@ -147,7 +153,7 @@ describe('contract conditions', () => {
     g.eco.leaveHideout(); steal(g, 'h105', 'watch_vintage'); g.eco.enterHideout(false);
     const cash = g.state.cash;
     expect(g.eco.deliverContract('vintage')).toBe(true);
-    expect(g.state.cash).toBe(cash + 3400);
+    expect(g.state.cash).toBe(cash + contractById('vintage')!.payout);
     expect(g.state.stash).toHaveLength(1);
     expect(g.eco.deliverContract('vintage')).toBe(false);
   });

@@ -31,12 +31,12 @@ export function freshState(): GameState {
     backpack: [], stash: [], carry: null, dropped: [], player: freshPlayer(), vehicles: freshVehicles(),
     houses: Object.fromEntries(HOUSES.map((h) => [h.id, freshHouse()])) as Record<HouseId, HouseState>,
     police: { phase: 'none', timer: 0, wanted: 0, houseId: null, reason: '', lastKnown: null, roadblock: false },
-    contractsActive: [], contractsDone: [], tutorial: 0, ending: false, settings: loadSettings(), stats: { heists: 0, arrests: 0, itemsStolen: 0, locksPicked: 0, safesCracked: 0, bestHaul: 0 },
+    contractsActive: [], contractsDone: [], tutorial: 0, ending: false, target: null, settings: loadSettings(), stats: { heists: 0, arrests: 0, itemsStolen: 0, locksPicked: 0, safesCracked: 0, bestHaul: 0 },
   };
 }
 
 /** Fields that survive a reload. Positions, police and carried goods do not. */
-const PERSIST = ['time', 'cash', 'totalEarned', 'gear', 'hotbar', 'stash', 'contractsActive', 'contractsDone', 'stats', 'tutorial', 'ending'] as const;
+const PERSIST = ['time', 'cash', 'totalEarned', 'gear', 'hotbar', 'stash', 'contractsActive', 'contractsDone', 'stats', 'tutorial', 'ending', 'target'] as const;
 const PERSIST_HOUSE = ['recon', 'securityKnown', 'lootTaken', 'completed', 'secured', 'takenAt'] as const;
 
 export function save(s: GameState): void {
