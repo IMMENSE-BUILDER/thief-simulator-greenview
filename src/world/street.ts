@@ -35,7 +35,7 @@ export function buildStreet(b: Builder, houses: House[], slots: Slots, rooms: Ro
   // Ground: road first, then curb, verge, sidewalk. The lawn lies just below everything else.
   b.use('asphalt', 0x565a5f); for (let x = STREET.x0 - 6; x < FAR; x += 16) b.quad([x, -0.012, hw], [Math.min(FAR, x + 16), -0.012, hw], [Math.min(FAR, x + 16), -0.012, -hw], [x, -0.012, -hw]);
   for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28319, c = ((i + 1) / 40) * 6.28319; b.poly([[bulb.x, -0.013, bulb.z], [bulb.x + Math.cos(c) * bulb.r, -0.013, bulb.z + Math.sin(c) * bulb.r], [bulb.x + Math.cos(a) * bulb.r, -0.013, bulb.z + Math.sin(a) * bulb.r]]); }
-  b.use('lawn', 0x5f7d3f); for (let x = -160; x < FAR; x += 22) for (let z = -88; z < 88; z += 22) b.quad([x, -0.022, z + 22], [x + 22, -0.022, z + 22], [x + 22, -0.022, z], [x, -0.022, z]);
+  b.use('lawn', 0x66734a); for (let x = -160; x < FAR; x += 22) for (let z = -88; z < 88; z += 22) b.quad([x, -0.022, z + 22], [x + 22, -0.022, z + 22], [x + 22, -0.022, z], [x, -0.022, z]);
   band(b, 'concrete', 0x8c8a83, -0.42, 0, -0.008); band(b, 'concrete', 0xb3b0a6, 0, 0.17, 0.045); b.use('concrete', 0xa5a298); edge(b, 0, -0.02, 0.045, true); edge(b, 0.17, -0.03, 0.045, false);
   band(b, 'slab', 0xa8a59b, STREET.verge, STREET.verge + STREET.sidewalk, -0.004);
 
@@ -55,7 +55,7 @@ export function buildStreet(b: Builder, houses: House[], slots: Slots, rooms: Ro
   for (const h of houses) for (const s of h.surfaces) if (s.use === 'driveway') for (let i = 0; i < 3; i++) b.soft('stain', s.x0 + (0.2 + r() * 0.6) * (s.x1 - s.x0), 0.008, s.z0 + r() * (s.z1 - s.z0), 0.8 + r() * 1.2, 0.8 + r() * 1.2);
 
   // The estate's drive curves from its gate to the turning circle; its footpath runs straight to the pavement.
-  for (const h of houses) if (h.quarter === 1) for (const s of h.surfaces) {
+  for (const h of houses) if (h.quarter === 1) for (const s of h.surfaces) if (Math.abs(s.x1 - h.lot.x1) < 0.1) {
     if (s.use === 'driveway') { const w = (s.z1 - s.z0) / 2, zc = (s.z0 + s.z1) / 2, n = 14, at = (t: number): [P, P] => { const x = s.x1 + (bulb.x - 4.2 - s.x1) * t, z = zc + (-10.6 - zc) * t * t, dx = bulb.x - 4.2 - s.x1, dz = 2 * t * (-10.6 - zc), l = Math.hypot(dx, dz), k = w * (1 - t * 0.12); return [[x - (dz / l) * k, z + (dx / l) * k], [x + (dz / l) * k, z - (dx / l) * k]]; }; b.use('slab', 0xa9a69c); for (let i = 0; i < n; i++) { const [a, c] = at(i / n), [e, f] = at((i + 1) / n); b.quad([a[0], 0.048, a[1]], [e[0], 0.048, e[1]], [f[0], 0.048, f[1]], [c[0], 0.048, c[1]]); } }
     else if (s.use === 'path') b.use('tile', 0xc2b8a4).quad([s.x1, 0.047, s.z1], [bulb.x - bulb.r + 0.12, 0.047, s.z1], [bulb.x - bulb.r + 0.12, 0.047, s.z0], [s.x1, 0.047, s.z0]);
   }

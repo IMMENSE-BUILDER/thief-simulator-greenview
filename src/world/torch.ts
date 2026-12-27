@@ -14,9 +14,10 @@ export class Torch {
   private yaw = 0;
   private pos: Float32Array;
   private u: { uOn: { value: number }; uTime: { value: number }; uMacro: { value: THREE.Texture | null }; uCam: { value: THREE.Vector3 } };
+  private night: { value: number };
 
   constructor(scene: THREE.Scene, private world: WorldModel, shared: WorldUniforms) {
-    const s = this.light.shadow; this.light.castShadow = true; s.mapSize.set(1024, 1024); s.bias = -0.0015; s.normalBias = 0.02; s.radius = 3; s.camera.near = 0.15; s.autoUpdate = false;
+    this.night = shared.uNight; const s = this.light.shadow; this.light.castShadow = true; s.mapSize.set(1024, 1024); s.bias = -0.0015; s.normalBias = 0.02; s.radius = 3; s.camera.near = 0.15; s.autoUpdate = false;
     const n = (STEPS + 1) * (RAYS + 1), g = new THREE.BufferGeometry(), idx: number[] = [], t = new Float32Array(n * 2); this.pos = new Float32Array(n * 3);
     for (let j = 0; j <= STEPS; j++) for (let i = 0; i <= RAYS; i++) { const k = j * (RAYS + 1) + i; t[k * 2] = j / STEPS; t[k * 2 + 1] = i / RAYS; if (j < STEPS && i < RAYS) idx.push(k, k + 1, k + RAYS + 1, k + 1, k + RAYS + 2, k + RAYS + 1); }
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aT', new THREE.BufferAttribute(t, 2)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setIndex(idx);
@@ -32,7 +33,7 @@ export class Torch {
     scene.add(this.light, this.light.target, this.beam);
   }
   update(dt: number, p: PlayerState, active: boolean, cam: THREE.Vector3) {
-    const on = active && p.flashlight && !p.vehicle && !p.hiddenIn; this.level = approach(this.level, on ? 1 : 0, 18, 4, dt); this.light.shadow.autoUpdate = this.level > 0; this.beam.visible = this.level > 0; this.light.intensity = this.level * 34; this.u.uOn.value = this.level; if (!this.level) return;
+    const on = active && p.flashlight && !p.vehicle && !p.hiddenIn; this.level = approach(this.level, on ? 1 : 0, 18, 4, dt); this.light.shadow.autoUpdate = this.level > 0; this.beam.visible = this.level > 0; this.light.intensity = this.level * 34; this.u.uOn.value = this.level * (0.25 + 0.75 * this.night.value); if (!this.level) return;
     let d = p.yaw - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * (1 - Math.exp(-dt * 16)); this.u.uCam.value.copy(cam);
     const h = p.crouch ? 0.72 : 1.18, sx = Math.sin(this.yaw), cz = Math.cos(this.yaw), ox = p.x + sx * 0.42 - cz * 0.12, oy = p.y + h, oz = p.z + cz * 0.42 + sx * 0.12, dip = p.crouch ? 0.05 : 0.11;
     this.light.position.set(ox, oy, oz); this.light.target.position.set(ox + sx * 6, oy - Math.sin(dip) * 6, oz + cz * 6); this.light.target.updateMatrixWorld();

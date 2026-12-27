@@ -35,13 +35,13 @@ function oak(seed: number): Builder {
 function pine(seed: number): Builder {
   const b = new Builder(), r = rng(seed); b.use('bark', 0x5a4636).cyl(0, 0, 0, 0.2, 7, 8, 0.03);
   const blobs: { c: V3; r: V3; n: number }[] = []; for (let i = 0; i < 9; i++) { const t = i / 8, q = 1.75 * (1 - t) ** 0.85 + 0.22; blobs.push({ c: [0, 1.25 + t * 6, 0], r: [q, 0.42, q], n: Math.round(9 + q * 15) }); }
-  crown(b, 'needle', blobs, 0.95, r, 0x1b3527, 0x46694a, [0, 3.6, 0]); return b;
+  crown(b, 'needle', blobs, 0.95, r, 0x25432f, 0x4b7050, [0, 0.6, 0]); return b;
 }
 function shrub(seed: number): Builder { const b = new Builder(), r = rng(seed); b.use('dirt', 0x1c2a16).ball(0, 0.4, 0, 0.42, 0.38, 0.42, 10); crown(b, 'leaf', [{ c: [0, 0.48, 0], r: [0.58, 0.48, 0.58], n: 46 }, { c: [0.2, 0.42, 0.16], r: [0.42, 0.42, 0.42], n: 14 }], 0.42, r, 0x27431f, 0x6f9a4b, [0, 0.35, 0]); return b; }
 /** One metre of clipped hedge, 0.8 deep and 1 high; scaled to fit. */
 function hedgeUnit(seed: number): Builder {
-  const b = new Builder(), r = rng(seed), g: V3[] = []; b.use('dirt', 0x1c2a16).box(0, 0, 0, 0.98, 0.9, 0.66);
-  crown(b, 'leaf', Array.from({ length: 5 }, (_, i) => ({ c: [-0.4 + i * 0.2, 0.52, 0] as V3, r: [0.16, 0.46, 0.38] as V3, n: 17 })), 0.3, r, 0x24401d, 0x5f8a42, [0, 0.3, 0]); void g; return b;
+  const b = new Builder(), r = rng(seed); b.use('dirt', 0x1c2a16).box(0, 0, 0, 0.98, 0.72, 0.42);
+  crown(b, 'leaf', Array.from({ length: 5 }, (_, i) => ({ c: [-0.4 + i * 0.2, 0.52, 0] as V3, r: [0.18, 0.5, 0.42] as V3, n: 30 })), 0.3, r, 0x2f5226, 0x5f8a42, [0, -0.2, 0]); return b;
 }
 function tuft(): Builder { const b = new Builder(), r = rng(3); for (let i = 0; i < 6; i++) { const a = r() * 6.283, l = 0.05 + r() * 0.05, h = 0.07 + r() * 0.09, x = (r() - 0.5) * 0.12, z = (r() - 0.5) * 0.12, w = 0.012; b.use('blade', i % 2 ? 0x59793a : 0x46662e).poly([[x - Math.sin(a) * w, 0, z + Math.cos(a) * w], [x + Math.sin(a) * w, 0, z - Math.cos(a) * w], [x + Math.cos(a) * l, h, z + Math.sin(a) * l]]); } return b; }
 function flower(color: number): Builder { const b = new Builder(), r = rng(color); for (let i = 0; i < 6; i++) { const a = i * 1.05, l = 0.09 + r() * 0.05; b.use('blade', 0x4a6d33).poly([[-Math.sin(a) * 0.03, 0.03, Math.cos(a) * 0.03], [Math.sin(a) * 0.03, 0.03, -Math.cos(a) * 0.03], [Math.cos(a) * l, 0.11 + r() * 0.06, Math.sin(a) * l]]); } for (let i = 0; i < 4; i++) b.use('blade', color).ball((r() - 0.5) * 0.18, 0.15 + r() * 0.07, (r() - 0.5) * 0.18, 0.035, 0.022, 0.035, 6); return b; }
@@ -103,7 +103,7 @@ export class Foliage {
       const reach = t.r + 1.6, along = (px - gx) * cx + (pz - gz) * cz, side = (px - gx) * -cz + (pz - gz) * cx, ahead = (t.x - px) * cx + (t.z - pz) * cz;
       if (ahead > 0.3 && Math.abs(side) < reach && along > -t.r * 1.9 - 1.5 && along < s + 0.8) hide = 1;
       if (f && ahead > 0) { for (const k of [0, 0.5, 1]) { const x = t.x - cx * s * k, z = t.z - cz * s * k; if (x > f.x0 - t.r && x < f.x1 + t.r && z > f.z0 - t.r && z < f.z1 + t.r) hide = 1; } }
-      const a = approach(t.alpha, hide ? 0.12 : 1, 6, 0.6, dt); if (a !== t.alpha) { t.alpha = a; this.slots.setAlpha(t.slot, a); }
+      const a = approach(t.alpha, hide ? 0.05 : 1, 6, 0.6, dt); if (a !== t.alpha) { t.alpha = a; this.slots.setAlpha(t.slot, a); }
     }
   }
 }

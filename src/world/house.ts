@@ -365,6 +365,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     b.slot = hs.level[0]; b.use('fabric', front ? 0x5b4632 : 0x4a4d4a).box(0, 0.008, z + 0.42, w * 0.8, 0.018, 0.5, 0.006);
     b.slot = hs.lowRoof;
     if (!front) { b.use('paint', S.trim).box(0, 2.42, z + 0.42, w + 0.7, 0.07, 0.86); b.use(L.roof === 'metal' ? 'metal' : 'shingle', S.roof).tilt(0, 2.5, z + 0.42, 0.12, 0, 0, () => b.box(0, 0, 0, w + 0.78, 0.05, 0.94)); for (const sx of [-1, 1]) b.use('wood', S.trim).bar([sx * (w / 2 + 0.25), 2.4, z + 0.72], [sx * (w / 2 + 0.25), 1.95, z], 0.03, 5); return; }
+    if (L.porch === 'portico') b.slot = hs.portico = slots.alloc();
     porch(b, L.porch, w, z, rs, S);
     if (o === firstFront) {
       b.slot = 0; const lx = -(w / 2 + 0.42); b.use('paint', L.frame === 0x24282d || h.difficulty >= 4 ? 0x23272b : 0x3a2c22).box(lx, 1.42, z + 0.02, 0.44, 0.22, 0.03, 0.01); b.use('sign', 0xf2e6c8).sign(signRow(h.number as SignText), lx, 1.53, z + 0.042, 1.5, 0.17);
@@ -372,7 +373,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
   });
   for (const l of h.lights) if (l.kind === 'porch' || l.kind === 'motion') {
     // Fixtures hang on the wall nearest to the light.
-    const o = h.openings.filter((p) => p.exterior && p.level === 0 && p.kind !== 'gate').sort((p, r) => Math.hypot(p.x - l.x, p.z - l.z) - Math.hypot(r.x - l.x, r.z - l.z))[0], slot = slots.alloc(); built.lamps.push({ light: l, slot });
+    const o = h.openings.filter((p) => p.exterior && p.level === 0 && p.kind !== 'gate').sort((p, r) => Math.hypot(p.x - l.x, p.z - l.z) - Math.hypot(r.x - l.x, r.z - l.z))[0], slot = slots.alloc(), on = hs.walls.findIndex(({ wall: p }) => p.level === 0 && p.kind === 'exterior' && Math.abs((p.axis === 'x' ? o.z : o.x) - p.c) < 0.1 && (p.axis === 'x' ? o.x : o.z) > p.a0 && (p.axis === 'x' ? o.x : o.z) < p.a1); built.lamps.push({ light: l, slot }); if (on >= 0) hs.followers.push({ slot, wall: on, level: 0 });
     const yaw = outwardYaw(h, o), nx = Math.sin(yaw), nz = Math.cos(yaw), d = (l.x - o.x) * nx + (l.z - o.z) * nz, wx = l.x - nx * d, wz = l.z - nz * d; b.room = 0;
     b.slot = slot; b.at(wx, 0, wz, yaw, () => {
       if (l.kind === 'porch') { b.use('metal', 0x2a2621).box(0, 1.92, 0.115, 0.1, 0.24, 0.03, 0.01).bar([0, 2.1, 0.12], [0, 2.14, 0.24], 0.012, 6).lathe(0, 1.88, 0.24, [[0, 0], [0.06, 0.01], [0.075, 0.03]], 6).lathe(0, 2.12, 0.24, [[0.1, 0], [0.03, 0.09], [0, 0.12]], 6); b.use('lamp', 0xffc98a).cyl(0, 1.91, 0.24, 0.06, 0.2, 6, 0.075); }
@@ -409,7 +410,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
   b.slot = 0; b.room = 0;
   for (const p of h.surfaces) {
     let r: Rect = p; const [m, c] = p.surface === 'concrete' ? (['slab', 0xa9a69c] as [MatId, number]) : p.surface === 'tile' ? (['tile', p.use === 'patio' ? 0xb9ab95 : 0xc2b8a4] as [MatId, number]) : FLOOR[p.surface];
-    if (p.use === 'driveway' || p.use === 'path') { if (h.quarter === 0) r = { ...p, z1: -3.95 }; else if (h.quarter === 2) r = { ...p, z0: 3.95 }; }
+    if (p.use === 'driveway' || p.use === 'path') { if (h.quarter === 0 && Math.abs(p.z1 - h.lot.z1) < 0.1) r = { ...p, z1: -3.95 }; else if (h.quarter === 2 && Math.abs(p.z0 - h.lot.z0) < 0.1) r = { ...p, z0: 3.95 }; }
     const y = p.use === 'planting' ? 0.004 : p.use === 'driveway' ? 0.002 : 0; b.use(m, c).quad([r.x0, y, r.z1], [r.x1, y, r.z1], [r.x1, y, r.z0], [r.x0, y, r.z0]);
     if (p.use === 'planting') {
       b.use('stone', 0x9d9689); const w = r.x1 - r.x0, d = r.z1 - r.z0, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, n = (v: number) => Math.max(1, Math.round(v / 0.34));

@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { hourOf } from '../core/clock';
 
 interface Key { h: number; dir: number; dirC: number; hemi: number; sky: number; ground: number; haze: number; env: number }
-const NIGHT: Omit<Key, 'h'> = { dir: 1.25, dirC: 0x9bb9ee, hemi: 1.05, sky: 0x6286c4, ground: 0x2c3846, haze: 0x0a1119, env: 0.5 };
+const NIGHT: Omit<Key, 'h'> = { dir: 1.7, dirC: 0xb4c8ea, hemi: 1.75, sky: 0x8499bb, ground: 0x4a525c, haze: 0x0b1118, env: 0.5 };
 const KEYS: Key[] = [
   { h: 0, ...NIGHT }, { h: 4.6, ...NIGHT },
   { h: 5.6, dir: 0.5, dirC: 0xd7a5a8, hemi: 1.15, sky: 0x7f8fc0, ground: 0x3c3f49, haze: 0x27303f, env: 0.6 },
-  { h: 6.6, dir: 1.9, dirC: 0xffa671, hemi: 1.35, sky: 0xa9a7cd, ground: 0x57504c, haze: 0x6c6470, env: 0.8 },
+  { h: 6.6, dir: 2.6, dirC: 0xffa671, hemi: 1.75, sky: 0xa9a7cd, ground: 0x57504c, haze: 0x6c6470, env: 0.8 },
   { h: 8.5, dir: 3.4, dirC: 0xffe0b5, hemi: 1.6, sky: 0xb7d0ee, ground: 0x6b6857, haze: 0x92a9b8, env: 1 },
   { h: 12.5, dir: 4, dirC: 0xfff3de, hemi: 1.8, sky: 0xbfd9f6, ground: 0x767260, haze: 0xa4bac9, env: 1.1 },
   { h: 16.5, dir: 3.6, dirC: 0xffe4b8, hemi: 1.65, sky: 0xb9d0ea, ground: 0x706a58, haze: 0x9cafba, env: 1 },
-  { h: 18.7, dir: 2.3, dirC: 0xff9d5c, hemi: 1.35, sky: 0xa99fc4, ground: 0x5a4c46, haze: 0x7a626a, env: 0.8 },
+  { h: 18.7, dir: 3, dirC: 0xff9d5c, hemi: 1.75, sky: 0xa99fc4, ground: 0x5a4c46, haze: 0x7a626a, env: 0.8 },
   { h: 19.8, dir: 0.5, dirC: 0xc98fa5, hemi: 1.15, sky: 0x7683bd, ground: 0x3a3a48, haze: 0x2d3044, env: 0.6 },
   { h: 21, ...NIGHT }, { h: 24, ...NIGHT },
 ];

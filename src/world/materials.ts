@@ -138,16 +138,20 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
           diffuseColor.rgb *= 0.8 + 0.42 * ma.g * (0.6 + 0.8 * mb.b);
           #ifdef WET
           puddle = smoothstep(0.53, 0.6, ma.r * 0.82 + mb.r * 0.2) * uWet * step(vRoomIdx, 0.5); float damp = smoothstep(0.34, 0.58, ma.r * 0.8 + mb.g * 0.24) * uWet * step(vRoomIdx, 0.5);
-          roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * 0.52, damp), 0.07, puddle); diffuseColor.rgb *= 1.0 - 0.34 * damp - 0.26 * puddle;
+          roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * 0.52, damp), 0.15, puddle); diffuseColor.rgb *= 1.0 - 0.34 * damp - 0.26 * puddle;
           #endif
           #ifdef LAWN
-          diffuseColor.rgb *= 1.0 + 0.09 * smoothstep(-0.25, 0.25, sin(vWPos.x * 4.2 + ma.b)) - 0.045; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.12, 0.7), smoothstep(0.52, 0.72, mb.r) * 0.35);
+          diffuseColor.rgb *= 1.0 + 0.09 * smoothstep(-0.25, 0.25, sin(vWPos.x * 4.2 + ma.b)) - 0.045; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.12, 0.7), smoothstep(0.52, 0.72, mb.r) * 0.35); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.8);
           #endif
         }
-        #endif`)
+        #endif
+        #ifdef FOLIAGE
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.66) * vec3(1.12, 1.0, 0.84);
+        #endif
+        if (vRoomIdx > 0.5 && metalness < 0.5) roughnessFactor = max(roughnessFactor, 0.34);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         #ifdef FOLIAGE
-        normal = normalize(vNormal);
+        normal = normalize(vNormal + (viewMatrix * vec4(uCamDir.x, 1.3, uCamDir.y, 0.0)).xyz * 0.45);
         #endif
         #ifdef WET
         normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), puddle));
@@ -163,10 +167,11 @@ function patch(mat: THREE.Material, u: WorldUniforms, kind: 'surface' | 'depth',
         totalEmissiveRadiance += diffuseColor.rgb * vGlow * 1.7;
         #endif
         #ifdef PANE
-        totalEmissiveRadiance += (vRoomCol.rgb * 0.5 + vec3(vRoomCol.w) * 0.2) * uPane;
+        totalEmissiveRadiance += (vRoomCol.rgb * vec3(1.7, 1.15, 0.62) + vec3(vRoomCol.w) * 0.2) * uPane;
         #endif`)
       .replace('#include <lights_fragment_begin>', `${patchPointLoop()}\n${LIGHTS_EXTRA}`)
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nif (vRoomIdx > 0.5) { iblIrradiance *= uIndoor; radiance *= 0.25 + 0.4 * uIndoor; radiance += vRoomCol.rgb * 0.16; }')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nif (vRoomIdx < 0.5) reflectedLight.directSpecular /= 1.0 + 4.0 * reflectedLight.directSpecular;')
       .replace('#include <opaque_fragment>', `${solid ? 'if (!gl_FrontFacing) outgoingLight = uCapColor;' : ''}
         outgoingLight = mix(outgoingLight, uHaze, worldHaze());\n#include <opaque_fragment>`);
     s.vertexShader = v; s.fragmentShader = f;
@@ -218,7 +223,7 @@ export function createMaterials(uniforms: WorldUniforms): MaterialLib {
           #ifdef LIGHT
           gl_FragColor = vec4(vCol * (vRoomIdx > 0.5 ? vRoomCol.rgb : vec3(vGlow)) * a, 1.0);
           #else
-          gl_FragColor = vec4(vCol * 0.12, a * vGlow);
+          gl_FragColor = vec4(vCol * 0.006, a * vGlow * 0.8);
           #endif
         }`,
       });

@@ -12,7 +12,7 @@ export interface HouseSlots {
   /** Topmost point of the roof. */
   top: number;
   /** Roof over the highest storey, roofs of single-storey wings and porches, and contents per storey. */
-  roof: number; lowRoof: number; level: [number, number];
+  roof: number; lowRoof: number; /** Entrance roof on columns that reaches the upper storey. */ portico?: number; level: [number, number];
   walls: { wall: WallPiece; slot: number }[];
   /** Things fixed to a wall: they follow its clip. `max` caps the clip, for doors that rise behind the wall. */
   followers: { slot: number; wall: number; level: Level; max?: number }[];
@@ -84,6 +84,7 @@ export class Cutaway {
   readonly cut: { houseId: HouseId | null; level: Level } = { houseId: null, level: 0 };
   private slice = new Map<HouseId, number>();
   private wallY = new Map<HouseId, Float32Array>();
+  private porticoY = new Map<HouseId, number>();
   private room: string | null = null;
   private pending: string | null = null;
   private pendingFor = 0;
@@ -110,6 +111,7 @@ export class Cutaway {
       const low = active && level === 0;
       this.slots.setClip(h.lowRoof, low && s < closed ? s : NO_CLIP);
       if (!low && active) this.slots.setAlpha(h.lowRoof, approach(this.slots.alpha(h.lowRoof), 1, 6, 1, dt)); else this.slots.setAlpha(h.lowRoof, low && done ? 0 : 1);
+      if (h.portico !== undefined) { const p = this.porticoY.get(id) ?? closed, q = approach(p, active ? (level === 1 ? STORY_H : LOW_WALL) : closed, 7, 5, dt); this.porticoY.set(id, q); this.slots.setClip(h.portico, q >= closed ? NO_CLIP : q); }
       this.slots.setClip(h.level[1], s >= closed ? NO_CLIP : low || s < 5 ? s : NO_CLIP); this.slots.setAlpha(h.level[1], low && done ? 0 : 1);
       h.walls.forEach((w, i) => {
         const base = w.wall.level * STORY_H, t = base + (active && w.wall.level === level && wallIsLow(w.wall, this.rooms, this.room, cx, cz) ? LOW_WALL : FULL);

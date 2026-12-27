@@ -61,7 +61,7 @@ export function createView(ctx: GameContext): ViewService & System & { render():
   scene.add(sb.build(lib, 'street'));
   foliage.grass(world, houses, 5200); foliage.build(); scene.add(foliage.group);
   // Halos around bulbs, drawn as one batch of points facing the camera.
-  const haloLights = [...STREET_LIGHTS, ...built.flatMap((h) => h.lamps.map((l) => l.light))], halo = makeHalos(haloLights); scene.add(halo.points);
+  const haloLights = [...STREET_LIGHTS, ...built.flatMap((h) => h.lamps.map((l) => l.light))], halo = makeHalos(haloLights, [...STREET_LIGHTS.map(() => 0), ...built.flatMap((h) => h.lamps.map((l) => l.slot))]); scene.add(halo.points);
 
   // ------------------------------------------------------------ runtime
   const cutaway = new Cutaway(slots, built.map((h) => h.slots), world.rooms), rig = new CameraRig(), post = new Post(renderer), dynamics = new Map<THREE.Object3D, Dynamic>(), byHouse = new Map(built.map((h) => [h.slots.house.id, h]));
@@ -131,7 +131,7 @@ export function createView(ctx: GameContext): ViewService & System & { render():
       sky.update(state.time, centre.x, centre.y, centre.z, Math.min(46, Math.max(18, rig.zoom * Math.max(1.9, (W / H) * 1.25))));
       who.x = x; who.y = subject.y; who.z = z; who.level = v ? 0 : p.level; who.room = inRoom; who.flashlight = p.flashlight; who.shown = state.mode === 'playing' && !v;
       lights.update(dt, centre.x, centre.z, rig.zoom * 1.9, who, home?.id ?? null, sky.night); torch.update(dt, p, state.mode === 'playing', rig.eye);
-      updateOpenings(dt); updateContainers(dt); updateSecurity(dt); halo.update(ctx.lights, sky.night, rig.zoom, H);
+      updateOpenings(dt); updateContainers(dt); updateSecurity(dt); halo.update(ctx.lights, slots, sky.night, rig.zoom, H);
 
       uniforms.uTime.value = clock; uniforms.uHaze.value.copy(sky.haze); uniforms.uIndoor.value = 0.62 + 0.3 * sky.night; uniforms.uNight.value = sky.night; uniforms.uPane.value = 0.35 + 0.65 * sky.night;
       const c = 0.04 + 0.2 * (1 - sky.night); uniforms.uCapColor.value.setRGB(c * 0.98, c, c * 1.08);
@@ -148,11 +148,11 @@ export function createView(ctx: GameContext): ViewService & System & { render():
 }
 
 /** Soft glow sprites for bulbs; one draw call for all lamps. */
-function makeHalos(lights: { x: number; y: number; z: number; color: number; kind: string }[]) {
+function makeHalos(lights: { x: number; y: number; z: number; color: number; kind: string }[], owners: number[]) {
   const n = lights.length, g = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), on = new THREE.BufferAttribute(new Float32Array(n), 1), c = new THREE.Color();
   lights.forEach((l, i) => { pos.set([l.x, l.y + (l.kind === 'street' ? 0.2 : -0.15), l.z], i * 3); c.set(l.color); col.set([c.r, c.g, c.b], i * 3); });
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aOn', on);
   const u = { uScale: { value: 1 } }, points = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec3 color; attribute float aOn; uniform float uScale; varying vec3 vC; void main(){ vC = color * aOn; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = aOn > 0.0 ? uScale * (0.6 + aOn) : 0.0; }', fragmentShader: 'varying vec3 vC; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = max(0.0, 1.0 - r); gl_FragColor = vec4(vC * a * a * a * 0.5, 1.0); }' }));
   points.frustumCulled = false; points.renderOrder = 5;
-  return { points, update(src: GameContext['lights'], night: number, zoom: number, h: number) { u.uScale.value = (h / (zoom * 2)) * 1.9; let dirty = false; for (let i = 0; i < n; i++) { const v = src.lit(lights[i] as never) ? night : 0; if (on.array[i] !== Math.fround(v)) { on.array[i] = v; dirty = true; } } if (dirty) on.needsUpdate = true; } };
+  return { points, update(src: GameContext['lights'], slots: Slots, night: number, zoom: number, h: number) { u.uScale.value = (h / (zoom * 2)) * 1.9; let dirty = false; for (let i = 0; i < n; i++) { const v = src.lit(lights[i] as never) && slots.clip(owners[i]) > lights[i].y - 0.2 ? night : 0; if (on.array[i] !== Math.fround(v)) { on.array[i] = v; dirty = true; } } if (dirty) on.needsUpdate = true; } };
 }
