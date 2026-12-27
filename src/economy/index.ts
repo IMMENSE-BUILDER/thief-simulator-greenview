@@ -193,6 +193,9 @@ export function createEconomy(ctx: GameContext): Economy {
     newGame() { resetGame(s); summary = null; endingDue = false; beginRun(); commit(); },
     continueGame() {
       summary = null;
+      // Quitting to the title mid-run leaves the goods in hand; the save already counts them as still in the house.
+      returnToOwner(s, [...haul(), ...s.dropped.map((d) => d.item)]);
+      clearHands();
       if (s.houses.h106.completed && !s.ending) endingDue = true;
       setMode('hideout');
     },
