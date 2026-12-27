@@ -110,5 +110,8 @@ describe('run summary', () => {
     expect(guide(ctx)?.label).toContain('102');
     state.contractsActive = []; p.vehicle = null; p.x = v.x + 20;
     expect(objective(ctx).text).toContain('101');
+    const c = houseById.h101.center;
+    p.x = c.x; p.z = c.z; v.x = c.x + 3; v.z = c.z;
+    expect(objective(ctx).text).toContain('Steal');
   });
 });

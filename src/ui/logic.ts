@@ -105,7 +105,7 @@ const delivering = (s: GameState) => { const list = activeContracts(s); return !
 function headingHome(ctx: GoalCtx): boolean {
   const s = ctx.state, p = s.player, v = s.vehicles.van, haul = inHand(s);
   if (!haul.length || (s.target && !haul.some((i) => i.houseId === s.target)) || activeContracts(s).some((c) => nextWant(c, s) !== null)) return false;
-  return p.vehicle === 'van' || (!p.vehicle && Math.hypot(p.x - v.x, p.z - v.z) < 6);
+  return p.vehicle === 'van' || (!p.vehicle && !ctx.world.houseAt(p.x, p.z, p.level) && Math.hypot(p.x - v.x, p.z - v.z) < 6);
 }
 export function objective(ctx: GoalCtx): Objective {
   const s = ctx.state, p = s.player, pol = s.police, say = (text: string, tone: Objective['tone'] = 'normal') => ({ text, tone });
