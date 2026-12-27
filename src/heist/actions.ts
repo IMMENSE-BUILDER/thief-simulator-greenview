@@ -129,7 +129,7 @@ export function createActions(ctx: GameContext, loot: LootView, runner: Runner, 
 
   // ---------------------------------------------------------------- loot
 
-  const held = (l: Loot): HeldItem => ({ uid: `${l.id}#${++serial}`, item: l.item, lootId: l.id, houseId: l.houseId });
+  const held = (l: Loot): HeldItem => ({ uid: `${l.id}@${Math.round(state.time)}#${++serial}`, item: l.item, lootId: l.id, houseId: l.houseId });
   const take = (l: Loot) => {
     loot.lift(l);
     const it = held(l), d = ITEMS[l.item], frame = loot.frameOf(l);
