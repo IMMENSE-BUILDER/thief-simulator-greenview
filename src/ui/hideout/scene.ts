@@ -3,7 +3,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { mulberry } from '../../audio/dsp';
 import type { GearId, HeldItem } from '../../core/types';
 import { ITEMS } from '../../data/items';
-import { box, lootProp, M, mesh, orb, tube, van } from './props';
+import { itemGeometry, propScale, variantOf } from '../../heist/props/items';
+import { buildSports, buildVan, heistMaterial } from '../../heist/vehicles/models';
+import { box, M, mesh, orb, tube } from './props';
 import * as T from './textures';
 
 export type Station = 'title' | 'debrief' | 'pawn' | 'contracts' | 'gear' | 'stash' | 'leave';
@@ -22,18 +24,25 @@ const SHOTS: Record<Station, { from: [number, number, number]; to: [number, numb
 export function createHideoutScene(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(44, 1, 0.05, 160);
   scene.background = new THREE.Color(0x05080d); scene.fog = new THREE.Fog(0x0d1420, 26, 90);
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = env.texture; scene.environmentIntensity = 0.22; pm.dispose();
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = env.texture; scene.environmentIntensity = 0.3; pm.dispose();
   const X0 = -6, X1 = 8, Z0 = -4.5, Z1 = 4.5, H = 3.7, D0 = -3.1, D1 = 3.7, DH = 3;
 
   // ---- shell
   const floorTex = T.concreteFloor(); for (const t of [floorTex.map, floorTex.rough]) t.repeat.set(3, 2);
-  const floor = mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTex.map, roughnessMap: floorTex.rough, roughness: 1, envMapIntensity: 2.2 }), (X0 + X1) / 2, 0, 0); floor.castShadow = false; scene.add(floor);
+  const floor = mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTex.map, roughnessMap: floorTex.rough, roughness: 0.9, bumpMap: floorTex.map, bumpScale: 0.6, envMapIntensity: 1.9 }), (X0 + X1) / 2, 0, 0); floor.castShadow = false; scene.add(floor);
   const wallTex = T.blockWall(), wall = (w: number, h: number, x: number, y: number, z: number, ry: number) => { const t = wallTex.clone(); t.repeat.set(w / 3.2, h / 1.6); const m = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.6, roughness: 0.93 }), x, y, z); m.rotation.y = ry; m.castShadow = false; scene.add(m); };
   wall(X1 - X0, H, (X0 + X1) / 2, H / 2, Z0, 0); wall(X1 - X0, H, (X0 + X1) / 2, H / 2, Z1, Math.PI); wall(Z1 - Z0, H, X0, H / 2, 0, Math.PI / 2);
   wall(D0 - Z0, H, X1, H / 2, (D0 + Z0) / 2, -Math.PI / 2); wall(Z1 - D1, H, X1, H / 2, (D1 + Z1) / 2, -Math.PI / 2); wall(D1 - D0, H - DH, X1, (H + DH) / 2, (D0 + D1) / 2, -Math.PI / 2);
   const ceil = mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24282b, roughness: 1 }), (X0 + X1) / 2, H, 0); ceil.castShadow = false; scene.add(ceil);
   for (let x = X0 + 1; x < X1; x += 2) scene.add(box(0.12, 0.22, Z1 - Z0, M.darkSteel, x, H - 0.11, 0));
   scene.add(box(X1 - X0, 0.09, 0.09, M.steel, 1, 3.2, Z0 + 0.1), tube(0.035, 3.2, M.steel, -5.8, 1.6, Z0 + 0.12));
+  // Painted dado with a worn edge, a kerb where wall meets floor, and conduit down to the bench.
+  const dado = new THREE.MeshStandardMaterial({ map: T.dado(), transparent: true, roughness: 0.55, depthWrite: false });
+  for (const [w, x, z, ry] of [[X1 - X0, (X0 + X1) / 2, Z0 + 0.012, 0], [X1 - X0, (X0 + X1) / 2, Z1 - 0.012, Math.PI], [Z1 - Z0, X0 + 0.012, 0, Math.PI / 2]]) { const m = dado.clone(); m.map = dado.map!.clone(); m.map.repeat.set(w / 4, 1); const q = mesh(new THREE.PlaneGeometry(w, 1.25), m, x, 0.625, z); q.rotation.y = ry; q.castShadow = false; scene.add(q); }
+  scene.add(box(X1 - X0, 0.09, 0.05, M.darkSteel, (X0 + X1) / 2, 0.045, Z0 + 0.03), box(0.05, 0.09, Z1 - Z0, M.darkSteel, X0 + 0.03, 0.045, 0), tube(0.016, 2.1, M.steel, -0.55, 2.15, Z0 + 0.05), box(0.1, 0.14, 0.05, M.steel, -0.55, 1.12, Z0 + 0.05));
+  /** Soft contact shadow: grounds what the few real shadow maps do not reach. */
+  const shade = T.glow(), ground = (x: number, z: number, w: number, d: number, o = 0.75) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: shade, transparent: true, opacity: o, depthWrite: false })); m.position.set(x, 0.006 + scene.children.length * 1e-6, z); scene.add(m); };
+  ground(4.4, 2.55, 7.6, 3.6, 0.95); ground(4.4, 2.55, 6.2, 2.6, 0.9); ground(-2.75, Z0 + 0.5, 5.6, 2, 0.8); ground(X0 + 0.4, 1.2, 1.9, 7.4, 0.8); ground(3.9, -3.95, 3.6, 1.8); ground(6.1, -3.7, 2.4, 1.6); ground(-2.6, -2.9, 0.9, 0.9, 0.7);
   // Roller door, part-way up.
   const slat = new THREE.BoxGeometry(0.05, 0.1, D1 - D0), slats = new THREE.InstancedMesh(slat, new THREE.MeshStandardMaterial({ color: 0x5a656c, roughness: 0.45, metalness: 0.7 }), 7), mat4 = new THREE.Matrix4();
   for (let i = 0; i < 7; i++) slats.setMatrixAt(i, mat4.makeTranslation(X1 - 0.02, DH - 0.04 - i * 0.105, (D0 + D1) / 2)); slats.castShadow = true; scene.add(slats);
@@ -84,7 +93,10 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
   // Floor clutter.
   for (let i = 0; i < 3; i++) { const t = mesh(new THREE.TorusGeometry(0.27, 0.11, 12, 28), M.rubber, 5.6, 0.11 + i * 0.21, -3.6); t.rotation.x = Math.PI / 2; scene.add(t); }
   scene.add(box(0.75, 0.62, 0.62, M.card, 4.2, 0.31, -3.9), box(0.6, 0.45, 0.5, M.card, 4.25, 0.85, -3.92), tube(0.29, 0.86, M.blue, 6.7, 0.43, -3.8), box(0.5, 0.9, 0.55, M.red, 3.3, 0.45, -4.1)); for (let i = 0; i < 4; i++) scene.add(box(0.44, 0.02, 0.01, M.steel, 3.3, 0.18 + i * 0.2, -3.82));
-  const ride = van(); ride.position.set(4.4, 0, 2.55); scene.add(ride);
+  // The same van the player drives, backed in with its doors open, and the sports car once it has been brought home.
+  const ride = buildVan(); ride.group.position.set(4.4, 0, 2.55); ride.group.rotation.y = Math.PI / 2; ride.doors[0].rotation.y = -1.86; ride.doors[1].rotation.y = 1.8; ride.driver.visible = false; ride.beams.visible = false; ride.lamps.dome?.color.setHex(0xffe2b0).multiplyScalar(2.2); scene.add(ride.group);
+  const cargoLight = new THREE.PointLight(0xffd9a0, 5, 4.5, 1.6); cargoLight.position.set(2.5, 1.85, 2.55); scene.add(cargoLight);
+  let coupe: THREE.Group | null = null;
   const stool = new THREE.Group(); stool.add(tube(0.2, 0.06, M.leather, 0, 0.66), tube(0.03, 0.62, M.steel, 0, 0.33), tube(0.22, 0.03, M.steel, 0, 0.02)); stool.position.set(-2.6, 0, -2.9); scene.add(stool);
 
   // ---- lights
@@ -98,7 +110,7 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
     return l;
   };
   const main = pendant(-2.5, -3.35, 32, true), second = pendant(1.6, -3.1, 34, false);
-  pendant(-4.6, 1.3, 30, false); pendant(1.1, 1.5, 26, false);
+  const shelfLamp = pendant(-4.6, 1.3, 34, true); pendant(0.7, 1.7, 30, false);
   const fill = new THREE.HemisphereLight(0x6f8db0, 0x3a2f24, 0.8); scene.add(fill);
 
   // ---- live parts
@@ -117,14 +129,15 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
       key = k;
       for (const id in hang) hang[id as GearId]!.visible = gear.includes(id as GearId);
       shelf.clear();
+      if (stash.some((i) => i.item === 'sports_car')) { if (!coupe) { const c = buildSports(); c.driver.visible = false; c.beams.visible = false; c.group.position.set(4.6, 0, -1.35); c.group.rotation.y = Math.PI / 2; scene.add(c.group); coupe = c.group; } coupe.visible = true; } else if (coupe) coupe.visible = false;
       const at = [0, 1, 2].map(() => shelfZ[0] + 0.2);
       for (const i of [...stash].sort((a, b) => ITEMS[b.item].size[0] - ITEMS[a.item].size[0])) {
         if (i.item === 'sports_car') continue;
-        const [w, h] = ITEMS[i.item].size, wide = Math.max(w, 0.17), row = h > 0.66 ? -1 : at.findIndex((z) => z + wide < shelfZ[1] - 0.1), p = lootProp(i.item);
+        const seed = i.lootId ?? i.uid, size = propScale(i.item), [w, h] = ITEMS[i.item].size.map((n) => n * size), wide = Math.max(w, 0.17), row = h > 0.66 ? -1 : at.findIndex((z) => z + wide < shelfZ[1] - 0.1), p = mesh(itemGeometry(i.item, variantOf(seed)), heistMaterial(), 0, 0, 0); p.scale.setScalar(size);
         if (row < 0) { const n = shelf.children.filter((c) => c.userData.floor).length; if (n > 9) continue; p.userData.floor = true; p.position.set(X0 + 1 + (n % 3) * 0.13, 0, -1.2 + n * 0.5); p.rotation.y = Math.PI / 2; } else { p.position.set(X0 + 0.42, LEVELS[[1, 2, 0][row]] + 0.026, at[row] + wide / 2); p.rotation.y = Math.PI / 2; at[row] += wide + 0.07; }
         shelf.add(p);
       }
-      main.shadow.needsUpdate = true;
+      main.shadow.needsUpdate = true; shelfLamp.shadow.needsUpdate = true;
     },
     update(dt: number, w: number, h: number) {
       time += dt;

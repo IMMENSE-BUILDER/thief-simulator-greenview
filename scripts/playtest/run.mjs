@@ -1,7 +1,7 @@
-// Scripted playthrough with real key events: node scripts/playtest/run.mjs [outDir] [url]. Needs the dev server; SWIFTSHADER=1 without a GPU.
+// Scripted playthrough with real key events: import { open } from here. Needs the dev server; OUT and URL override the defaults, SWIFTSHADER=1 without a GPU.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
-const out = process.argv[2] ?? '.shots', url = process.argv[3] ?? 'http://localhost:5190/?debug'; mkdirSync(out, { recursive: true });
+const out = process.env.OUT ?? '.shots', url = process.env.URL ?? 'http://localhost:5190/?debug'; mkdirSync(out, { recursive: true });
 export async function open(w = 1600, h = 900) {
   const b = await chromium.launch({ executablePath: process.env.CHROME ?? '/home/ubuntu/.local/bin/google-chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', ...(process.env.SWIFTSHADER ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl-egl', '--ignore-gpu-blocklist'])] });
   const p = await b.newPage({ viewport: { width: w, height: h } });
