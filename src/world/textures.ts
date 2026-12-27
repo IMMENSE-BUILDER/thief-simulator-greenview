@@ -135,7 +135,7 @@ const finish = (data: Uint8ClampedArray<ArrayBuffer>, size: number, srgb: boolea
 };
 
 /** Rasterise a pattern once into albedo, roughness and a normal map derived from its height. */
-export function makeSet(fn: Pattern, size = 512, bump = 3): TextureSet {
+function rasterise(fn: Pattern, size: number, bump: number) {
   const n = size * size, H = new Float32Array(n), A = new Uint8ClampedArray(n * 4), R = new Uint8ClampedArray(n * 4), N = new Uint8ClampedArray(n * 4);
   const o: Texel = { h: 0, r: 1, g: 1, b: 1, rough: 1 };
   for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
@@ -147,7 +147,36 @@ export function makeSet(fn: Pattern, size = 512, bump = 3): TextureSet {
     const dx = (H[y * size + ((x + size - 1) % size)] - H[y * size + ((x + 1) % size)]) * bump, dy = (H[((y + size - 1) % size) * size + x] - H[((y + 1) % size) * size + x]) * bump, l = 1 / Math.sqrt(dx * dx + dy * dy + 1);
     N[i * 4] = (dx * l * 0.5 + 0.5) * 255; N[i * 4 + 1] = (dy * l * 0.5 + 0.5) * 255; N[i * 4 + 2] = (l * 0.5 + 0.5) * 255; N[i * 4 + 3] = 255;
   }
-  return { map: finish(A, size, true), normalMap: finish(N, size, false), roughnessMap: finish(R, size, false) };
+  return { A, N, R };
+}
+export function makeSet(fn: Pattern, size = 512, bump = 3): TextureSet {
+  const { A, N, R } = rasterise(fn, size, bump); return { map: finish(A, size, true), normalMap: finish(N, size, false), roughnessMap: finish(R, size, false) };
+}
+/** All tiling surfaces stacked in two array textures, so one material can draw every one of them. Layer 0 is plain; albedo alpha is roughness. */
+export function makeArrays(list: { fn: Pattern; bump: number }[], size = 512) {
+  const n = size * size * 4, C = new Uint8Array(n * (list.length + 1)), N = new Uint8Array(n * (list.length + 1)); C.fill(255, 0, n); for (let i = 0; i < n; i += 4) { N[i] = N[i + 1] = 128; N[i + 2] = N[i + 3] = 255; }
+  list.forEach((l, k) => { const o = n * (k + 1), t = rasterise(l.fn, size, l.bump); C.set(t.A, o); N.set(t.N, o); for (let i = 0; i < n; i += 4) C[o + i + 3] = t.R[i + 1]; });
+  return { albedo: arrayTexture(C, size, list.length + 1, true), normal: arrayTexture(N, size, list.length + 1, false) };
+}
+function arrayTexture(d: Uint8Array, size: number, depth: number, srgb: boolean) {
+  const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, size, size, depth); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true; return t;
+}
+
+/** Fixed 64 x 64 threshold map without visible clumps: ranks grow by filling the largest void of a wrapped Gaussian field. */
+export function blueNoiseRanks(size = 64): Uint16Array {
+  const n = size * size, field = new Float32Array(n), rank = new Uint16Array(n), used = new Uint8Array(n), R = 7, w: number[] = []; for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) w.push(Math.exp(-(x * x + y * y) / 4.5));
+  for (let i = 0; i < n; i++) field[i] = hash2(i, 3, 17) * 1e-3;
+  for (let k = 0; k < n; k++) {
+    let best = -1, low = Infinity; for (let i = 0; i < n; i++) if (!used[i] && field[i] < low) { low = field[i]; best = i; }
+    used[best] = 1; rank[best] = k; const bx = best % size, by = (best / size) | 0; for (let y = -R, q = 0; y <= R; y++) for (let x = -R; x <= R; x++, q++) field[mod(by + y, size) * size + mod(bx + x, size)] += w[q];
+  }
+  return rank;
+}
+export function makeBlueNoise(size = 64): THREE.Texture {
+  const r = blueNoiseRanks(size), d = new Uint8Array(size * size); for (let i = 0; i < d.length; i++) d[i] = Math.floor((r[i] / d.length) * 256);
+  const t = new THREE.DataTexture(d, size, size, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t;
 }
 
 /** Low-frequency noise used by the shader for puddles, lawn patches and dust. */
