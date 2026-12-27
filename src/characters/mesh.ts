@@ -138,7 +138,7 @@ export function bevelBox(w: number, h: number, d: number, b = Math.min(w, h, d) 
 export const mix = (a: number, b: number, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();
 export const shade = (c: number, k: number) => (k < 1 ? mix(c, 0x000000, 1 - k) : mix(c, 0xffffff, k - 1));
 
-const makeMaterial = (rim: number) => {
+const makeMaterial = (rim: number, fill: number) => {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSurf; varying vec3 vSurf; varying vec3 vBind; varying vec3 vBindN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vBind = position; vBindN = normal;');
@@ -162,11 +162,14 @@ diffuseColor.rgb *= mix(1.0, 0.8 + cFold * 0.4, smoothstep(0.6, 0.85, vSurf.x));
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { float h = cFold * 0.006 * smoothstep(0.6, 0.85, vSurf.x); vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); normal = normalize(abs(det) * normal - gr); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += vec3(0.42, 0.55, 0.75) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * ${rim.toFixed(3)};`);
+{ float cFace = saturate(dot(normal, normalize(vViewPosition))), cTop = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  // Own colour lifted from the camera side, then a pale edge: enough to pick a person out of any room.
+  totalEmissiveRadiance += (diffuseColor.rgb + 0.035) * (0.35 + 0.65 * cFace) * (0.55 + 0.45 * cTop) * ${fill.toFixed(3)};
+  totalEmissiveRadiance += mix(vec3(0.42, 0.55, 0.75), vec3(0.9, 0.86, 0.78), 0.35) * pow(1.0 - cFace, 2.4) * ${rim.toFixed(3)}; }`);
   };
-  m.customProgramCacheKey = () => `character-${rim}`;
+  m.customProgramCacheKey = () => `character-${rim}-${fill}`;
   return m;
 };
 /** A faint cool rim keeps dark clothing readable against dark lawns; the thief gets a little more of it. */
-export const BODY_MATERIAL = makeMaterial(0.05);
-export const THIEF_MATERIAL = makeMaterial(0.16);
+export const BODY_MATERIAL = makeMaterial(0.2, 0.2);
+export const THIEF_MATERIAL = makeMaterial(0.2, 0.06);

@@ -49,6 +49,11 @@ export class Sim {
 
   get player() { return this.ctx.state.player; }
   get dark() { return daylight(this.ctx.state.time) < 0.45; }
+  /** Rooms get gloomy well before the street does, so indoor lamps go on earlier. */
+  get dimIndoors() { return daylight(this.ctx.state.time) < 0.75; }
+  /** Hall lamps that burn from dusk to dawn whoever is up. */
+  readonly nightLamps = new Set(['h103.landing', 'h104.corridor', 'h106.hall']);
+  tendNightLamps() { const on = this.dimIndoors; for (const id of this.nightLamps) { const l = this.ctx.lights.room(id); if (l && l.on !== on && (on || !this.npcs.some((n) => n.lamps.has(id)))) l.on = on; } }
   house(id: HouseId): House { return this.ctx.houses.find((h) => h.id === id)!; }
 
   reset() {

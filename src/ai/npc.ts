@@ -34,6 +34,8 @@ export abstract class Npc implements NpcView {
   eye = 1.6;
   /** Grows with every scare; makes people quicker to notice. */
   nerves = 0;
+  /** Room lamps this person is keeping on. */
+  readonly lamps = new Set<string>();
   /** Seconds of phone or radio call done, 0-1, for the overhead indicator. */
   calling = 0;
   readonly mover: Mover;

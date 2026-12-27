@@ -18,7 +18,6 @@ export class Resident extends Npc {
   block = 0;
   private phase: Phase = 'travel';
   private use: { seat: Seat | null; yaw: number | null; pose: Pose } = { seat: null, yaw: null, pose: 'idle' };
-  private lit: string | null = null;
   private errandIn = 60;
   private errandLeft = 0;
   private lost = 0;
@@ -45,7 +44,7 @@ export class Resident extends Npc {
 
   reset() {
     this.clear();
-    this.setLit(null);
+    this.keepLit(null, null);
     this.block = this.now; this.errandIn = 25 + Math.random() * 60; this.lost = 0; this.breaker = null;
     const b = this.current;
     this.dressFor(b, true);
@@ -116,7 +115,7 @@ export class Resident extends Npc {
       case 'power': this.fixPower(dt); break;
       case 'cower': this.timer -= dt; if (this.goal) { if (this.travel(dt)) this.goal = null; } else this.mover.speed = 0; if (this.timer <= 0 && this.sim.ctx.state.police.phase === 'none') { this.nerves += 1; this.calm(); } break;
     }
-    if (this.present && this.mode !== 'look') this.updateRoomLight();
+    if (this.present) this.updateRoomLight();
   }
   private live(dt: number) {
     const i = this.now;
@@ -124,7 +123,7 @@ export class Resident extends Npc {
     switch (this.phase) {
       case 'travel': if (this.travel(dt)) { this.phase = 'settle'; if (this.use.seat) { if (isAsleep(this.current)) this.dressFor(this.current); this.useSeat(this.use.seat); } } break;
       case 'settle':
-        if (this.use.seat ? this.settle(dt) : this.use.yaw === null || this.mover.turn(this.use.yaw, dt, 4) < 0.05) { this.phase = 'use'; this.asleep = isAsleep(this.current); if (this.asleep) this.setLit(null); }
+        if (this.use.seat ? this.settle(dt) : this.use.yaw === null || this.mover.turn(this.use.yaw, dt, 4) < 0.05) { this.phase = 'use'; this.asleep = isAsleep(this.current); if (this.asleep) this.keepLit(null, null); }
         break;
       case 'use': {
         this.mover.speed = 0;
@@ -141,7 +140,7 @@ export class Resident extends Npc {
         if ((this.errandLeft -= dt) <= 0) { this.phase = 'travel'; this.errandYaw = null; this.go(this.approach(this.current), 1.2, true); }
         break;
       case 'leaving':
-        if (this.travel(dt) || (Math.abs(this.z) < 9 && this.unwatched(this.x, this.z) && !this.sim.ctx.world.lotAt(this.x, this.z))) { this.halt(); this.present = false; this.setLit(null); this.phase = 'travel'; }
+        if (this.travel(dt) || (Math.abs(this.z) < 9 && this.unwatched(this.x, this.z) && !this.sim.ctx.world.lotAt(this.x, this.z))) { this.halt(); this.present = false; this.keepLit(null, null); this.phase = 'travel'; }
         break;
       case 'arriving': if (this.travel(dt)) this.beginBlock(this.now); break;
     }
@@ -173,18 +172,27 @@ export class Resident extends Npc {
 
   // ------------------------------------------------------------ room lights
 
+  /** Awake at home after dusk: the room they are using stays lit, and so does wherever they are standing. */
   private updateRoomLight() {
-    const { world, lights } = this.sim.ctx, r = this.asleep || !this.present ? null : world.roomAt(this.x, this.z, this.level), id = r && r.houseId === this.houseId && r.kind !== 'balcony' ? r.id : null;
-    const inBed = this.seat?.bed && this.seatT > 0.8, want = id && this.sim.dark && !inBed ? id : null;
-    if (want === this.lit) { if (want) { const l = lights.room(want); if (l && !l.on) l.on = true; } return; }
-    this.setLit(want);
+    const { world } = this.sim.ctx, inBed = !!this.seat?.bed && this.seatT > 0.8;
+    const awake = this.present && !this.asleep && !inBed && this.sim.dimIndoors;
+    const r = awake ? world.roomAt(this.x, this.z, this.level) : null, b = this.current;
+    const here = r && r.houseId === this.houseId && r.kind !== 'balcony' ? r.id : null;
+    const base = awake && b.spot && b.roomId && !isAsleep(b) && !this.commuting && (this.phase !== 'travel' || this.lamps.has(b.roomId)) ? b.roomId : null;
+    this.keepLit(here, base);
   }
-  private setLit(id: string | null) {
-    if (this.lit === id) return;
-    const { lights } = this.sim.ctx, old = this.lit;
-    this.lit = id;
-    if (old && !this.sim.npcs.some((n) => n instanceof Resident && n.lit === old)) { lights.setRoom(old, false); this.sound('switch', 0.25); }
-    if (id) { const l = lights.room(id); if (l && !l.on) { l.on = true; this.sound('switch', 0.3); } }
+  private keepLit(a: string | null, b: string | null) {
+    const { lights } = this.sim.ctx;
+    for (const id of this.lamps) if (id !== a && id !== b) {
+      this.lamps.delete(id);
+      if (this.sim.nightLamps.has(id) && this.sim.dimIndoors) continue;
+      if (!this.sim.npcs.some((n) => n.lamps.has(id))) { lights.setRoom(id, false); this.sound('switch', 0.25); }
+    }
+    for (const id of [a, b]) if (id) {
+      const l = lights.room(id); if (!l) continue;
+      this.lamps.add(id);
+      if (!l.on) { l.on = true; this.sound('switch', 0.3); }
+    }
   }
 
   // ------------------------------------------------------------ trouble

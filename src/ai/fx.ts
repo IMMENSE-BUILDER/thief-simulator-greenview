@@ -34,7 +34,7 @@ export class Effects {
         vertexShader: 'attribute vec2 aFan; varying vec2 vFan; varying vec2 vP; void main() { vFan = aFan; vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `uniform vec3 uColor; uniform float uMax, uAlpha, uTime; varying vec2 vFan, vP;
 void main() { float r = length(vP) / uMax, side = abs(vFan.y / max(vFan.x, 1e-3)), rim = smoothstep(0.975, 1.0, vFan.x);
-  float a = mix(0.34, 0.1, smoothstep(0.0, 1.0, r)) * smoothstep(0.0, 0.05, r) + rim * 0.34 + 0.05 * smoothstep(0.9, 1.0, sin(r * 20.0 - uTime * 3.0));
+  float a = mix(0.17, 0.035, smoothstep(0.0, 1.0, r)) * smoothstep(0.0, 0.05, r) * (1.0 - smoothstep(0.86, 1.0, side)) + rim * 0.16 + 0.02 * smoothstep(0.9, 1.0, sin(r * 20.0 - uTime * 3.0));
   gl_FragColor = vec4(uColor, a * uAlpha);
   #include <colorspace_fragment>
 }` }));
