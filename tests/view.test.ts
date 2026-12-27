@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { STORY_H } from '../src/core/types';
+import { STORY_H, type LightSource } from '../src/core/types';
 import { WorldModel } from '../src/core/world';
 import { HOUSES } from '../src/data/compile';
 import { Cutaway, LOW_WALL, facing, largestRects, minusRect, wallIsLow, type HouseSlots } from '../src/world/cutaway';
-import { SlotPicker } from '../src/world/lighting';
+import { SlotPicker, heroShare } from '../src/world/lighting';
 import { CameraRig } from '../src/world/rig';
 import { celestial, groundLight, shareLight } from '../src/world/sky';
 import { QUALITY } from '../src/world/quality';
@@ -67,6 +67,12 @@ it('hands light slots over without a jump in brightness', () => {
   expect(p.weightOf('a')).toBe(1); at = 10; let before = 1;
   for (let i = 0; i < 240; i++) { p.update(['a', 'b'], rank, 1 / 60); const w = p.weight[0]; expect(Math.abs(w - before)).toBeLessThan(0.15); before = w; }
   expect(p.weightOf('b')).toBe(1);
+});
+
+it('brings the shadowed street lamp in gradually at dusk', () => {
+  const lamp = { kind: 'street' } as LightSource; let last = heroShare(lamp, 0); expect(last).toBe(0);
+  for (let n = 0.01; n <= 1; n += 0.01) { const w = heroShare(lamp, n); expect(w - last).toBeGreaterThanOrEqual(0); expect(w - last).toBeLessThan(0.05); last = w; }
+  expect(last).toBe(1); expect(heroShare({ kind: 'room' } as LightSource, 0)).toBe(1);
 });
 
 it('keeps the sun or moon above the horizon and fades it at the handover', () => {

@@ -34,6 +34,9 @@ export class SlotPicker<T> {
   weightOf(s: T): number { const i = this.items.indexOf(s); return i < 0 ? 0 : this.weight[i]; }
 }
 
+/** The shadowed lamp takes over from daylight gradually; room lamps have it at any hour. */
+export const heroShare = (l: LightSource | null, night: number) => (l?.kind === 'room' ? 1 : THREE.MathUtils.smoothstep(night, 0.1, 0.5));
+
 const POOL = 4;
 const GAIN: Record<LightSource['kind'], number> = { room: 1, street: 7.5, porch: 6, motion: 9, garden: 5, vehicle: 8, flashlight: 6 };
 
@@ -76,7 +79,7 @@ export class LightRig {
     const { lights, u, table } = this;
     this.outdoor.length = 0; for (const l of lights.all) if (l.kind !== 'room') this.outdoor.push(l);
     this.ext.update(this.outdoor, (l) => { const d = Math.hypot(l.x - fx, l.z - fz); return lights.lit(l) && d < reach + l.radius ? d : Infinity; }, dt);
-    const heroLight = this.heroPick.items[0], heroOn = this.hero.visible ? this.heroPick.weight[0] : 0;
+    const heroLight = this.heroPick.items[0], heroOn = this.hero.visible ? this.heroPick.weight[0] * heroShare(heroLight, night) : 0;
     // Daylight drowns lamps out; adding them at full strength would paint yellow pools at noon.
     const lampShare = 0.08 + 0.92 * night;
     for (let i = 0; i < EXT_LIGHTS; i++) {
@@ -100,7 +103,7 @@ export class LightRig {
 
     const room = player.room, lamp = room ? this.roomLamp.get(room) : undefined;
     this.heroPick.update(lamp ? [lamp] : this.outdoor, (l) => { if (!lights.lit(l) || (l.kind !== 'room' && (room !== null || l.level !== player.level))) return Infinity; if (l.kind === 'room' && l !== lamp) return Infinity; const d = Math.hypot(l.x - player.x, l.z - player.z); return l === lamp || d < l.radius * 1.15 ? d : Infinity; }, dt);
-    const hl = this.heroPick.items[0], isRoom = hl?.kind === 'room', hw = isRoom || night > 0.15 ? this.heroPick.weight[0] : 0;
+    const hl = this.heroPick.items[0], isRoom = hl?.kind === 'room', hw = this.heroPick.weight[0] * heroShare(hl, night);
     if (hl && hw > 0) {
       const r = isRoom ? this.houses.find((h) => h.id === hl.houseId)!.rooms.find((q) => q.id === hl.roomId)! : null, y = isRoom ? hl.level * 3 + 2.72 : hl.y + 0.1, span = r ? Math.hypot(r.x1 - r.x0, r.z1 - r.z0) / 2 : 6;
       this.hero.color.set(hl.color); this.hero.position.set(hl.x, y, hl.z); this.hero.target.position.set(hl.x + 0.001, y - 3, hl.z); this.hero.target.updateMatrixWorld(); const a = Math.min(1.24, Math.max(0.8, Math.atan(span / 2.2))); if (Math.abs(this.hero.angle - a) > 0.001) this.hero.angle = a;
