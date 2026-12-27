@@ -4,7 +4,7 @@ import { houseById } from '../../data/compile';
 import { ITEMS } from '../../data/items';
 import { completion, nextHour } from '../../economy';
 import { pawnCap } from '../../economy/market';
-import { contractById, wantedBy as contractFor } from '../../economy/contracts';
+import { contractById, spoiled, wantedBy as contractFor } from '../../economy/contracts';
 import { assignSlot, GEAR, gearById, ownedTools } from '../../economy/gear';
 import { wantedCategory } from '../../economy/market';
 import { actions, el, esc, kg, money, plural } from '../dom';
