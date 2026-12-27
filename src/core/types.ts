@@ -228,6 +228,8 @@ export interface GuardDef {
   route: Spot[];
   /** Active hours; may wrap midnight. */
   from: number; to: number;
+  /** How far they can make someone out, m, and the pace of the round, m/s, when not the usual. */
+  sight?: number; pace?: number;
 }
 
 // ---------------------------------------------------------------- house

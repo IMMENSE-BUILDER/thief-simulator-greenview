@@ -220,8 +220,11 @@ export abstract class Npc implements NpcView {
   private lookForEvidence() {
     const { sim } = this, { world, lights } = sim.ctx;
     let found: Evidence | null = null;
+    const outdoors = !world.houseAt(this.x, this.z, this.level);
     if (STATE[this.mode] !== 'alert' && this.mode !== 'power') for (const e of sim.evidence) {
       if (e.noticed || e.houseId !== this.houseId || e.level !== this.level) continue;
+      // Nobody in the garden can tell that a drawer or a trinket inside has been gone through.
+      if (outdoors && (e.kind === 'container' || (e.kind === 'loot' && !e.big))) continue;
       const d = dist(this, e), reach = e.kind === 'loot' ? (e.big ? 7 : 4.6) : e.kind === 'container' ? 4.6 : 8;
       if (d > reach || Math.abs(this.bearing(e)) > this.fov / 2) continue;
       const k = Math.max(0, 1 - 0.5 / Math.max(0.5, d)), ex = this.x + (e.x - this.x) * k, ez = this.z + (e.z - this.z) * k;

@@ -378,7 +378,7 @@ const crown: HouseSrc = {
   ],
   cctv: [
     { x: 2, z: 9.3, y: 3.6, yaw: 15 * DEG, sweep: 50 * DEG, range: 13, power: 'A' }, { x: -17.2, z: 9.2, y: 3.6, yaw: 0, sweep: 50 * DEG, range: 12, power: 'A' }, { x: 15, z: 9.3, y: 3.6, yaw: 20 * DEG, sweep: 45 * DEG, range: 12, power: 'A' },
-    { x: -4, z: -11.3, y: 3.6, yaw: 180 * DEG, sweep: 55 * DEG, range: 12, power: 'A' }, { x: 4.7, z: 8.7, y: 2.7, yaw: 215 * DEG, sweep: 30 * DEG, range: 11, power: 'B' }, { x: 14.7, z: -0.3, y: 2.7, yaw: 225 * DEG, sweep: 30 * DEG, range: 11, power: 'B' },
+    { x: -4, z: -11.3, y: 3.6, yaw: 180 * DEG, sweep: 55 * DEG, range: 12, power: 'A' }, { x: 4.7, z: 8.7, y: 2.7, yaw: 215 * DEG, sweep: 30 * DEG, range: 7, power: 'B' }, { x: 14.7, z: -0.3, y: 2.7, yaw: 225 * DEG, sweep: 30 * DEG, range: 11, power: 'B' },
     { x: 4.7, z: 8.7, y: 2.7, lv: 1, yaw: 215 * DEG, sweep: 30 * DEG, range: 11, power: 'B' },
   ],
   lasers: [{ r: [5.2, -3.9, 14.8, -3.9], power: 'B' }, { r: [10, -10.8, 10, -8.2], power: 'B' }, { r: [0.2, -7.6, 4.8, -7.6], power: 'B' }],
@@ -390,13 +390,14 @@ const crown: HouseSrc = {
       [0, 'sleep', 'master', 'Asleep'], [7, 'breakfast', 'kitchen', 'Breakfast'], [8.5, 'work_home', 'study', 'Morning calls'], [11, 'away', null, 'At the club'], [16, 'read', 'library', 'In the library'], [19, 'eat', 'kitchen', 'Formal dinner'], [20.5, 'tv', 'theater', 'Cinema'], [22.5, 'read', 'living', 'Nightcap by the fire'], [23.75, 'sleep', 'master', 'Asleep'],
     ] },
     { name: 'Julian Crown', look: look(0xe8bfa2, 0x3a2a1c, 0xd7d2c6, 0x35466a, 0xf2f2f2), bed: 'guest', day: [
-      [0, 'game', 'guest', 'Up late gaming'], [2.5, 'sleep', 'guest', 'Asleep'], [11, 'breakfast', 'kitchen', 'Late breakfast'], [12.5, 'patio', 'patio', 'By the pool'], [15, 'away', null, 'Out with friends'], [21, 'game', 'guest', 'Gaming'],
+      [0, 'game', 'guest', 'Up late gaming'], [0.5, 'sleep', 'guest', 'Asleep'], [11, 'breakfast', 'kitchen', 'Late breakfast'], [12.5, 'patio', 'patio', 'By the pool'], [15, 'away', null, 'Out with friends'], [21, 'game', 'guest', 'Gaming'],
     ] },
   ],
   guards: [
-    { kind: 'guard', name: 'Sergeant Voss', from: 0, to: 24, route: [[0, 14], [-12, 13], [-21, 8], [-21.5, -8], [-14, -14], [-2, -14]] },
-    { kind: 'guard', name: 'Guard Ames', from: 18, to: 8, route: [[2, 13], [13, 12], [25, 12], [25.5, -6], [16, -13], [5.4, -13.4]] },
-    { kind: 'guard', name: 'Guard Ortiz', from: 19, to: 7, route: [[1, 7], [1.5, -4], [-7, -3], [-10, 7.6], [1, 2]] },
+    // The two outside walk there and back: closing the loop would take them through the house.
+    { kind: 'guard', name: 'Sergeant Voss', sight: 9.5, pace: 1.05, from: 0, to: 24, route: [[0, 14], [-12, 13], [-21, 8], [-21.5, -8], [-14, -14], [-2, -14], [-14, -14], [-21.5, -8], [-21, 8], [-12, 13]] },
+    { kind: 'guard', name: 'Guard Ames', sight: 9.5, pace: 1.05, from: 18, to: 8, route: [[2, 13], [13, 12], [25, 12], [25.5, -6], [16, -13], [5.4, -13.4], [16, -13], [25.5, -6], [25, 12], [13, 12]] },
+    { kind: 'guard', name: 'Guard Ortiz', sight: 9.5, pace: 1.05, from: 19, to: 7, route: [[1, 7], [1.5, -4], [-7, -3], [-11, -9.6], [-15.6, -9.6], [-10.6, -3.4], [-10, 7.6], [-15.6, 2], [-7, 6.2], [1, 2]] },
   ],
 };
 

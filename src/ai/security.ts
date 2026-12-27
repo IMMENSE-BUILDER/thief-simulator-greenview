@@ -8,7 +8,7 @@ import type { Resident } from './resident';
 import { shouldArm } from './schedule';
 import { dist, type Sim } from './sim';
 
-const RAYS = 26, STEPS = 90, ENTRY_DELAY = [22, 18, 14, 11];
+const RAYS = 26, STEPS = 90, ENTRY_DELAY = [22, 18, 14, 22];
 const camConeMaterial = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uHeat: { value: 0 }, uTime: { value: 0 } },
   vertexShader: 'attribute vec2 aFan; varying vec2 vFan; void main() { vFan = aFan; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',

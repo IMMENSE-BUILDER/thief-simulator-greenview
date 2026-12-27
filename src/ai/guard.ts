@@ -73,7 +73,7 @@ export class Guard extends Hunter {
   private radioed = true;
   private leavingPost = false;
   private breaker: BreakerDef | null = null;
-  constructor(sim: Sim, readonly def: GuardDef) { super(sim, createRig('guard'), def.id, def.name, def.houseId); }
+  constructor(sim: Sim, readonly def: GuardDef) { super(sim, createRig('guard'), def.id, def.name, def.houseId); this.range = def.sight ?? this.range; }
 
   reset() {
     this.clear(); this.radioed = true; this.leavingPost = false; this.breaker = null; this.pause = 1 + Math.random() * 2;
@@ -102,7 +102,7 @@ export class Guard extends Hunter {
     }
     if (this.pause > 0) { this.pause -= dt; this.mover.speed = 0; if (this.mate && this.pause > 0.3) this.face(this.mate, dt, 4); else this.mate = null; return; }
     this.greet();
-    if (!this.goal) { this.leg = (this.leg + 1) % r.length; this.go(r[this.leg], 1.25); }
+    if (!this.goal) { this.leg = (this.leg + 1) % r.length; this.go(r[this.leg], this.def.pace ?? 1.25); }
     if (this.travel(dt)) { this.goal = null; this.pause = 1.8 + Math.random() * 3; }
   }
   private mate: Guard | null = null;

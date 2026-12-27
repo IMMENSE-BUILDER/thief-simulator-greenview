@@ -192,7 +192,7 @@ export function compileHouse(src: HouseSrc): House {
     lasers: (src.lasers ?? []).map((l, i) => { const a = F.pt(l.r[0], l.r[1]), b = F.pt(l.r[2], l.r[3]); return { id: `${id}.laser${i}`, houseId: id, level: l.lv ?? 0, x0: a.x, z0: a.z, x1: b.x, z1: b.z, power: l.power ?? 'main' }; }),
     breakers: (src.breakers ?? []).map((b, i) => ({ id: `${id}.brk${i}`, houseId: id, ...F.pt(b.x, b.z), yaw: F.yaw(b.yaw), power: b.power ?? 'main', label: b.label ?? 'Breaker Box' })),
     alarm: src.alarm ? { id: `${id}.alarm`, houseId: id, level: src.alarm.lv ?? 0, ...F.pt(src.alarm.x, src.alarm.z), yaw: F.yaw(src.alarm.yaw), tier: src.alarm.tier, armed: src.alarm.armed } : null,
-    guards: (src.guards ?? []).map((g, i) => ({ id: `${id}.g${i}`, houseId: id, kind: g.kind, name: g.name, from: g.from, to: g.to, route: g.route.map(([x, z, lv]) => ({ ...F.pt(x, z), level: lv ?? 0 })) })),
+    guards: (src.guards ?? []).map((g, i) => ({ id: `${id}.g${i}`, houseId: id, kind: g.kind, name: g.name, from: g.from, to: g.to, sight: g.sight, pace: g.pace, route: g.route.map(([x, z, lv]) => ({ ...F.pt(x, z), level: lv ?? 0 })) })),
   };
 }
 

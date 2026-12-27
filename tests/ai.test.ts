@@ -110,6 +110,15 @@ describe('stealth', () => {
 });
 
 describe('household and guards', () => {
+  it('does not let a guard in the garden spot an emptied drawer through the window', () => {
+    const drawer = houseById.h106.furniture.find((f) => f.id === 'h106.f31')!;
+    const reacts = (x: number) => {
+      const g = rig(1), n = g.npc('h106.g1'); g.bus.emit('containerOpened', { furniture: drawer });
+      for (let i = 0; i < 90 && n.state === 'routine'; i++) { n.mover.place({ x, z: drawer.z, level: 0 }, Math.atan2(drawer.x - x, 0)); g.run(1 / 30); }
+      return n.state !== 'routine';
+    };
+    expect([reacts(drawer.x + 2.9), reacts(drawer.x - 2.9)]).toEqual([false, true]);
+  });
   it('lights the room people are using before the street gets dark', () => {
     const g = rig(19.65); g.run(2);
     expect([g.ctx.lights.room('h102.living')!.on, g.ctx.lights.room('h102.dining')!.on]).toEqual([true, true]);
