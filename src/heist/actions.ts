@@ -131,6 +131,7 @@ export function createActions(ctx: GameContext, loot: LootView, runner: Runner, 
 
   const held = (l: Loot): HeldItem => ({ uid: `${l.id}#${++serial}`, item: l.item, lootId: l.id, houseId: l.houseId });
   const take = (l: Loot) => {
+    loot.lift(l);
     const it = held(l), d = ITEMS[l.item], frame = loot.frameOf(l);
     l.taken = true; if (!state.houses[l.houseId].lootTaken.includes(l.id)) state.houses[l.houseId].lootTaken.push(l.id);
     if (d.heavy) { state.carry = it; p().sprint = false; p().flashlight = false; } else state.backpack.push(it);

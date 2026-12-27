@@ -17,6 +17,8 @@ export interface LootView {
   makeProp(item: ItemId, seed: string): THREE.Mesh;
   /** Where the carried item is right now, in world space. */
   carryPoint(out: THREE.Vector3): THREE.Vector3;
+  /** Plays the short lift from where the item stood into the pack or the hands. Call before it is marked taken. */
+  lift(l: Loot): void;
   update(dt: number): void;
   sync(): void;
 }
@@ -54,6 +56,20 @@ export function createLoot(ctx: GameContext): LootView {
     fragmentShader: 'varying float vA; void main(){ vec2 p = gl_PointCoord * 2.0 - 1.0; float r = length(p), s = max(0.0, 1.0 - abs(p.x) * 7.0) * max(0.0, 1.0 - abs(p.y)) + max(0.0, 1.0 - abs(p.y) * 7.0) * max(0.0, 1.0 - abs(p.x)); float a = (s * 0.8 + exp(-r * r * 14.0)) * vA; if (a < 0.004) discard; gl_FragColor = vec4(vec3(1.0, 0.96, 0.84) * a, 1.0); }',
   });
   const sparks = new THREE.Points(sparkGeo, sparkMat); sparks.frustumCulled = false; sparks.renderOrder = 4; ctx.scene.add(sparks);
+
+  // Items on their way into the pack: a few reusable meshes that borrow the taken prop's geometry.
+  const flights = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.visible = false; m.frustumCulled = false; ctx.scene.add(m); return { m, t: 1, heavy: false, turn: 0, from: new THREE.Vector3() }; });
+  let nextFlight = 0; const aim = new THREE.Vector3();
+  const fly = (dt: number) => {
+    const p = state.player;
+    for (const f of flights) {
+      if (f.t >= 1) continue;
+      f.t = Math.min(1, f.t + dt / (f.heavy ? 0.24 : 0.34)); if (f.t >= 1) { f.m.visible = false; continue; }
+      const e = f.t * f.t * (3 - 2 * f.t), reach = f.heavy ? 0.4 : -0.14; aim.set(p.x + Math.sin(p.yaw) * reach, p.y + (f.heavy ? 0.75 : p.crouch ? 0.8 : 1.2), p.z + Math.cos(p.yaw) * reach);
+      f.m.position.lerpVectors(f.from, aim, e); f.m.position.y += Math.sin(f.t * Math.PI) * (f.heavy ? 0.12 : 0.34); f.m.rotation.y = f.turn + e * (f.heavy ? 0.5 : 2.2);
+      f.m.scale.setScalar(f.heavy ? 1 : 1 + Math.sin(f.t * Math.PI) * 0.25 - Math.max(0, e - 0.7) * 2.6);
+    }
+  };
 
   const isOut = (e: Entry) => !e.loot.taken && (!e.holder || e.holder.opened || e.holder.spec.container === 'glass');
   const place = (e: Entry) => {
@@ -93,11 +109,12 @@ export function createLoot(ctx: GameContext): LootView {
     frameOf: (l) => entries.get(l.id)?.frame ?? null,
     visible: (l) => { const e = entries.get(l.id); return !!e && isOut(e); },
     setFocus(kind, id) { if (kind === null || id === null) { focus = null; return; } if (focus?.id !== id) { focus = { kind, id }; pulse = 0; } },
+    lift(l) { const e = entries.get(l.id); if (!e) return; const f = flights[nextFlight++ % flights.length]; f.m.geometry = e.mesh.geometry; f.from.copy(e.mesh.position); f.turn = e.mesh.rotation.y; f.heavy = ITEMS[l.item].heavy; f.t = 0; f.m.position.copy(f.from); f.m.scale.setScalar(1); f.m.visible = true; },
     makeProp, sync,
     carryPoint(out) { if (carryMesh) { carryMesh.updateWorldMatrix(true, false); return out.setFromMatrixPosition(carryMesh.matrixWorld); } const p = state.player; return out.set(p.x + Math.sin(p.yaw) * 0.5, p.y + 0.9, p.z + Math.cos(p.yaw) * 0.5); },
     update(dt) {
       clock += dt; sinceSync += dt; if (sinceSync > 0.12) sync();
-      syncCarry();
+      syncCarry(); fly(dt);
       for (const e of entries.values()) if (e.frame) { const want = e.frame.moved ? 1 : 0; if (Math.abs(want - e.swing) > 0.001) { e.swing += (want - e.swing) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - e.swing) < 0.002) e.swing = want; place(e); } }
       const m = focus ? (focus.kind === 'loot' ? entries.get(focus.id)?.mesh : dropped.get(focus.id)) : null;
       rim.visible = !!m && m.visible;
