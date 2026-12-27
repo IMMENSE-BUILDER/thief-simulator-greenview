@@ -27,7 +27,7 @@ export class Torch {
       vertexShader: 'attribute vec2 aT; varying vec2 vT; varying vec3 vP; varying vec3 vN; void main(){ vT = aT; vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec2 vT; varying vec3 vP; varying vec3 vN; uniform float uOn, uTime; uniform sampler2D uMacro; uniform vec3 uCam;
         void main(){ float edge = pow(abs(dot(normalize(vN), uCam)), 1.5); float dust = 0.7 + 0.6 * texture2D(uMacro, vP.xz * 0.16 + vec2(uTime * 0.012, vP.y * 0.2 - uTime * 0.02)).b;
-        float a = uOn * edge * dust * pow(1.0 - vT.x, 1.35) * smoothstep(0.0, 0.05, vT.x) * 0.3; gl_FragColor = vec4(vec3(1.0, 0.9, 0.72) * a, 1.0); }`,
+        float a = uOn * edge * dust * pow(max(0.0, 1.0 - vT.x), 1.35) * smoothstep(0.0, 0.05, vT.x) * 0.3; gl_FragColor = vec4(vec3(1.0, 0.9, 0.72) * a, 1.0); }`,
     }));
     this.beam.frustumCulled = false; this.beam.renderOrder = 6; this.beam.matrixAutoUpdate = false;
     scene.add(this.light, this.light.target, this.beam);
