@@ -180,10 +180,21 @@ export function heist(id: HouseId, who: Player, rnd: () => number, forceHour?: n
   // With the grounds dark, the best way in is the nearest one nobody is near.
   const awkward = (o: Opening) => eyes(o) * 0.6 + loud(o) * 2 + flat(o, p) * 0.3 + (house.alarm && state.houses[id].alarmArmed ? flat(o, house.alarm) * 1.6 : 0);
   const approach = () => waysIn.sort((a, b) => awkward(a) - awkward(b));
+  /** Watch the patrols from across the street until they leave a way in clear, walk included. */
+  const scout = () => {
+    const guards = npcs.filter((n) => n.present && n.kind === 'guard'); if (!guards.length || !who.recon) return;
+    const lanes = new Map(waysIn.map((o) => [o, (buildRoute(world, { x: p.x, z: p.z, level: p.level }, world.nearestWalkable(o.x, o.z, 0) ?? p, passable(true)))] as const));
+    for (let k = 0; k < 150 && !over(); k += DT) {
+      const gap = (o: Opening) => { const r = lanes.get(o); if (!r) return -1; let d = Infinity; for (const g of guards) { d = Math.min(d, flat(g, o)); for (let i = 0; i < r.x.length; i += 6) if (world.lotAt(r.x[i], r.z[i])) d = Math.min(d, Math.hypot(g.x - r.x[i], g.z - r.z[i])); } return d; };
+      const o = [...waysIn].sort((a, b) => gap(b) - awkward(b) * 0.15 - gap(a) + awkward(a) * 0.15)[0];
+      if (gap(o) > 13 - k * 0.06) { waysIn.splice(waysIn.indexOf(o), 1); waysIn.unshift(o); return; }
+      p.speed = 0; tick();
+    }
+  };
   const wired = (l: Loot) => house.lasers.some((z) => z.level === l.level && ctx.lights.powered(id, z.power) && flat({ x: (z.x0 + z.x1) / 2, z: (z.z0 + z.z1) / 2 }, l) < 5.5);
   const work = () => {
     if (house.guards.some((g) => g.kind === 'dog') && who.tools) waysIn.sort((a, b) => b.z * side * -1 - a.z * side * -1);
-    if (who.tools && house.cctv.length) { if (!npcs.some((n) => n.present && n.kind === 'guard')) cutPower(); approach(); }
+    if (who.tools && house.cctv.length) { if (!npcs.some((n) => n.present && n.kind === 'guard')) cutPower(); approach(); scout(); }
     if (fleeing || over()) return;
     let inside = false; for (const o of waysIn.slice(0, 4)) { if (enter(o)) { inside = true; break; } if (fleeing || over()) return; }
     if (!inside) return;
