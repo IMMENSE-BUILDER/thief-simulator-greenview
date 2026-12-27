@@ -179,3 +179,5 @@ kbd { font: 600 0.72rem/1 var(--font); color: var(--muted); border: 1px solid va
 .panel:focus { outline: none; }
 .tsmall { display: block; color: var(--muted); margin-top: 0.3rem; } .trunk:not(.open) .tsmall { display: none; }
 .hint { transition: margin 0.2s; } .hint.up { margin-bottom: 4.6rem; }
+/* Below 1280px the type has reached its minimum size, so the corner groups stack to leave the hotbar its width. */
+@media (max-width: 1279px) { #ui .quick button { flex-direction: column; gap: 0.2rem; } .hud-br { flex-direction: column; } }
