@@ -14,5 +14,5 @@ await page.waitForFunction(() => window.__game, null, { timeout: 60000 });
 const result = await page.evaluate(`(async () => { const G = window.__game; G.manual(true); G.play(); ${js}; G.run(0.2); })()`);
 if (result !== undefined) console.log(result);
 mkdirSync(dirname(out), { recursive: true });
-await page.screenshot({ path: out });
+await page.screenshot({ path: out, timeout: 180000 });
 await browser.close();
