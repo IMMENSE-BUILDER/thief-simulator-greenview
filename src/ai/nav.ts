@@ -45,7 +45,7 @@ export function buildRoute(world: WorldModel, from: Spot, to: Spot, canPass: (o:
     const st = world.stairT(pts[i].x, pts[i].z);
     if (!st) continue;
     const s = st.stair, alongX = s.dir[1] === 'x', up = s.dir[0] === '+', mid = alongX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2;
-    if (alongX) pts[i].z = mid; else pts[i].x = mid;
+    if (i > 0) { if (alongX) pts[i].z = mid; else pts[i].x = mid; }
     pts[i].pin = true;
     const foot = (alongX ? (up ? s.x0 : s.x1) : up ? s.z0 : s.z1) + (up ? -0.45 : 0.45), q: P = { x: alongX ? foot : mid, z: alongX ? mid : foot, level: 0, pin: true };
     if (pts[i].level !== 0) continue;
@@ -142,7 +142,8 @@ export class Mover {
     o.x = r.x[i] + (r.x[i + 1] - r.x[i]) * t; o.z = r.z[i] + (r.z[i + 1] - r.z[i]) * t;
     if (r.level[i] === r.level[i + 1]) { o.level = r.level[i]; o.y = this.world.groundY(o.x, o.z, o.level); } else {
       const a = this.world.groundY(r.x[i], r.z[i], r.level[i]), b = this.world.groundY(r.x[i + 1], r.z[i + 1], r.level[i + 1]);
-      o.level = t < 0.5 ? r.level[i] : r.level[i + 1];
+      // The upper storey starts at the top step, wherever the grid happened to change level.
+      const st = this.world.stairT(o.x, o.z); o.level = st && st.t < 0.9 ? 0 : 1;
       o.y = Math.min(STORY_H, a + (b - a) * Math.min(1, r.level[i] === 0 ? t * 1.9 : Math.max(0, t * 1.9 - 0.9)));
     }
     return o;

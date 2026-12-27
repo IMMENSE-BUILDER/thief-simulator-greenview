@@ -16,9 +16,8 @@ const camConeMaterial = () => new THREE.ShaderMaterial({
 void main() {
   float edge = smoothstep(0.42, 0.5, abs(vFan.y - 0.5)), far = smoothstep(0.93, 1.0, vFan.x), scan = smoothstep(0.96, 1.0, sin(vFan.x * 26.0 - uTime * 4.0));
   float a = mix(0.3, 0.12, vFan.x) + edge * 0.22 + far * 0.3 + scan * 0.07;
-  vec3 c = mix(vec3(0.9, 0.07, 0.05), vec3(1.0, 0.24, 0.08), uHeat * (0.6 + 0.4 * sin(uTime * 14.0)));
-  gl_FragColor = vec4(c * (1.0 + uHeat), a * (0.62 + uHeat * 0.6));
-  #include <tonemapping_fragment>
+  vec3 c = mix(vec3(0.85, 0.02, 0.015), vec3(1.0, 0.1, 0.02), uHeat * (0.6 + 0.4 * sin(uTime * 14.0)));
+  gl_FragColor = vec4(c, a * (0.7 + uHeat * 0.4));
   #include <colorspace_fragment>
 }`,
 });

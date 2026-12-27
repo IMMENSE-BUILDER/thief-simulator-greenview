@@ -90,7 +90,7 @@ void main() { float a = vLane < 1.0 ? vLane * vLane * 0.35 : vLane < 2.0 ? 0.95 
     // Where walls soak the sound up, that part of the front stops: test eight directions at a time.
     if (r.clip) for (let k = 0; k < 8; k++) { const i = (r.next = (r.next + 7) % ARC); if (r.stop[i] < front || front < 0.8) continue; const an = (i / ARC) * Math.PI * 2; if (this.sim.ctx.world.soundDistance(r.origin, { x: r.origin.x + Math.sin(an) * front, z: r.origin.z + Math.cos(an) * front, level: r.origin.level }) > r.radius) r.stop[i] = front; }
     for (let i = 0; i < ARC; i++) {
-      const an = (i / ARC) * Math.PI * 2, s = Math.sin(an), c = Math.cos(an), f = Math.min(front, r.stop[i]), fade = r.stop[i] < front ? Math.max(0, 1 - (front - r.stop[i]) / 1.2) : 1, o = i * 12;
+      const an = (i / ARC) * Math.PI * 2, s = Math.sin(an), c = Math.cos(an), f = Math.min(front, Math.max(r.stop[i], front - 0.7)), fade = r.stop[i] < front ? Math.max(0, 1 - (front - r.stop[i]) / 0.7) : 1, o = i * 12;
       const inner = Math.max(0, f - tail), mid = Math.max(0, f - w);
       a[o] = s * inner; a[o + 1] = 0; a[o + 2] = c * inner; a[o + 3] = s * mid; a[o + 4] = 0.01; a[o + 5] = c * mid; a[o + 6] = s * f; a[o + 7] = 0.02; a[o + 8] = c * f; a[o + 9] = s * f; a[o + 10] = h; a[o + 11] = c * f;
       l[i * 4] = l[i * 4 + 1] = l[i * 4 + 2] = l[i * 4 + 3] = fade;

@@ -195,7 +195,7 @@ export class PoliceForce {
     const { state } = this.sim.ctx, x = STREET.gateX - 4;
     // Never drop a barrier on top of a van that is already slipping through.
     if (Object.values(state.vehicles).some((v) => v.available && v.x > x - 9 && v.x < x + 26 && Math.abs(v.z) < 5 && (Math.abs(v.speed) > 0.5 || v.x > x - 4))) return;
-    for (const s of [-1, 1]) { const c = this.reserve(); this.blockCars.push(c); this.queue.push({ car: c, delay: s < 0 ? 0 : 1.1, from: [{ x: STREET.policeSpawn.x, z: s * 1.7 }], to: [{ x: x + 7, z: s * 1.5 }, { x: x + 0.5, z: s * 2.3 }], yaw: s < 0 ? -Math.PI + 0.35 : -0.35 }); }
+    for (const s of [-1, 1]) { const c = this.reserve(); this.blockCars.push(c); this.queue.push({ car: c, delay: s < 0 ? 0 : 1.1, from: [{ x: STREET.policeSpawn.x, z: s * 1.7 }], to: [{ x: x + 7, z: s * 1.5 }, { x: x + (s < 0 ? 0.4 : 3), z: s * 2.2 }], yaw: s < 0 ? -Math.PI + 0.35 : -0.35 }); }
   }
   private sealGate() {
     const x = STREET.gateX - 4;
@@ -216,7 +216,12 @@ export class PoliceForce {
       if (this.officers.some((o) => o.present && o.car === c) || this.deployT.get(c) === -1) continue;
       this.deployT.set(c, -1); c.siren = false;
       if (this.blockCars.includes(c)) c.drive([{ x: STREET.gateX + 3, z: LANE }, { x: 116, z: LANE }]);
-      else c.drive([...(c.x > -40 ? [{ x: Math.min(c.x - 8, -38), z: -LANE }] : []), { x: -47, z: -5 }, { x: -57, z: -7.6 }, { x: -64.5, z: -2 }, { x: -63, z: 5.5 }, { x: -54, z: 7.6 }, { x: -45, z: LANE + 0.6 }, { x: -36, z: LANE }, { x: 60, z: LANE }, { x: 116, z: LANE }]);
+      else {
+        // Everyone turns round in the bulb, joining the circle at whatever point lies ahead of the car.
+        const round = [{ x: -47, z: -5 }, { x: -57, z: -7.6 }, { x: -64.5, z: -2 }, { x: -63, z: 5.5 }, { x: -54, z: 7.6 }, { x: -45, z: LANE + 0.6 }];
+        const skip = c.x > -46 ? 0 : c.z > 0 ? 3 : c.x > -56 ? 1 : 2;
+        c.drive([...(c.x > -40 ? [{ x: Math.min(c.x - 8, -38), z: -LANE }] : []), ...round.slice(skip), { x: -36, z: LANE }, { x: 60, z: LANE }, { x: 116, z: LANE }]);
+      }
     }
     if (!left) { this.reset(); this.setPhase('none', 0); }
   }

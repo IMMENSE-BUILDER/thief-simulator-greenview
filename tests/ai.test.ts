@@ -10,7 +10,7 @@ import { makeNoise } from '../src/core/noise';
 import { freshState } from '../src/core/state';
 import type { GameEvents } from '../src/core/types';
 import { WorldModel } from '../src/core/world';
-import { HOUSES, STREET, houseById } from '../src/data/compile';
+import { HOUSES, houseById } from '../src/data/compile';
 
 /** The real AI on the real world, with rendering and the other subsystems stubbed out. */
 function rig(hour: number) {
@@ -39,8 +39,8 @@ describe('daily life', () => {
       for (const n of g.ai.npcs as Npc[]) {
         if (!n.present) { last.delete(n.id); continue; }
         const p = last.get(n.id); last.set(n.id, { x: n.x, z: n.z });
-        if (p && scale === 1 && Math.hypot(p.x - n.x, p.z - n.z) > 0.2) bad.add(`${n.name} jumped ${Math.hypot(p.x - n.x, p.z - n.z).toFixed(2)} (${n.mode})`);
-        if (!n.seated && !g.world.stairT(n.x, n.z) && !(n as { seat?: unknown }).seat && g.world.hits(n.x, n.z, n.level, 0.12)) bad.add(`${n.name} inside something at ${n.x.toFixed(1)},${n.z.toFixed(1)},${n.level}`);
+        if (p && scale === 1 && Math.hypot(p.x - n.x, p.z - n.z) > 0.2) bad.add(`${n.name} jumped ${Math.hypot(p.x - n.x, p.z - n.z).toFixed(2)} at ${n.x.toFixed(1)},${n.z.toFixed(1)},${n.level} (${n.mode})`);
+        if (!n.seated && !g.world.stairT(n.x, n.z) && !(n as unknown as { seat: unknown }).seat && g.world.hits(n.x, n.z, n.level, 0.12)) bad.add(`${n.name} inside something at ${n.x.toFixed(1)},${n.z.toFixed(1)},${n.level}`);
         (spots.get(n.id) ?? spots.set(n.id, new Set()).get(n.id)!).add(n.activity);
       }
     });
@@ -59,7 +59,7 @@ describe('daily life', () => {
 describe('stealth', () => {
   let g: ReturnType<typeof rig>;
   beforeEach(() => { g = rig(20); });
-  const inFront = (n: Npc, d: number) => { for (let k = d; k > 0.6; k -= 0.2) { const x = n.x + Math.sin(n.yaw) * k, z = n.z + Math.cos(n.yaw) * k; if (!g.world.hits(x, z, n.level, 0.3)) return { x, z }; } throw new Error('no room'); };
+  const inFront = (n: Npc, d: number) => { for (let k = d; k > 0.6; k -= 0.2) for (const a of [0, 0.3, -0.3, 0.5, -0.5]) { const x = n.x + Math.sin(n.yaw + a) * k, z = n.z + Math.cos(n.yaw + a) * k; if (!g.world.hits(x, z, n.level, 0.3)) return { x, z }; } throw new Error('no room'); };
 
   it('spots a player standing in a lit room, who then gets reported', () => {
     const n = g.npc('h101.p0'), p = inFront(n, 2.4);
@@ -118,6 +118,24 @@ describe('security', () => {
   });
 });
 
+describe('surroundings', () => {
+  it('lights the porch when someone walks up, not when they creep', () => {
+    const g = rig(1), l = houseById.h102.lights.find((k) => k.kind === 'motion')!, w = g.world.nearestWalkable(l.x, l.z, 0)!;
+    g.put(w.x, w.z, 0, { crouch: true, speed: 1.2 }); g.run(0.5); expect(l.on).toBe(false);
+    g.put(w.x, w.z, 0, { crouch: false, speed: 2.2 }); g.run(0.5); expect(l.on).toBe(true);
+    g.put(vanish.x, vanish.z, 0, { speed: 0 }); g.run(13); expect(l.on).toBe(false);
+  });
+  it('logs a routine block by peeking through the window, but not from across the lawn', () => {
+    const g = rig(20), o = houseById.h101.openings.find((k) => k.id === 'h101.o9')!, known = g.state.houses.h101.recon;
+    g.put(o.x, o.z + 8, 0, { crouch: true }); g.run(3); expect(known).toEqual([]);
+    g.put(o.x, o.z + 0.8, 0, { crouch: true }); g.run(3); expect(known.length).toBe(1); expect(known[0]).toMatch(/^h101\.p0:/);
+  });
+  it('does not let officers find a player who hid unseen on another property', () => {
+    const g = rig(1), h = houseById.h101; g.ai.callPolice('h103', 'test'); g.put(h.center.x, h.center.z, 0, { hiddenIn: 'h101.f0' });
+    g.run(260, undefined, 1 / 20); expect(g.log).not.toContain('playerCaught'); expect(g.state.police.phase).toBe('none');
+  });
+});
+
 describe('police', () => {
   it('arrive, search, seal the gate, give up and leave', () => {
     const g = rig(1), phases: string[] = []; let sealed = false;
@@ -133,6 +151,6 @@ describe('police', () => {
     const g = rig(1), h = houseById.h103; g.put(h.center.x, h.lot.z1 - 3); g.ai.callPolice('h103', 'test'); g.run(120, undefined, 1 / 20); expect(g.log).toContain('playerCaught');
   });
   it('reach the estate at the end of the road without driving off it', () => {
-    const g = rig(1); let off = 0; g.ai.callPolice('h106', 'test'); g.run(260, () => { for (const c of g.ai.policeCars) if (!g.world.onRoad(c.x, c.z, 0.6)) off++; }, 1 / 20); expect(off).toBe(0); expect(g.state.police.phase).toBe('none'); void STREET;
+    const g = rig(1); const off = new Set<string>(); g.ai.callPolice('h106', 'test'); g.run(260, () => { for (const c of g.ai.policeCars) if (!g.world.onRoad(c.x, c.z, 0.6)) off.add(`${c.x.toFixed()},${c.z.toFixed(1)} ${g.state.police.phase}`); }, 1 / 20); expect([...off]).toEqual([]); expect(g.state.police.phase).toBe('none');
   });
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STREET } from '../data/compile';
 import { BODY_MATERIAL, SkinBuilder } from '../characters/mesh';
 import { FONT, paint } from './canvas';
 
@@ -109,7 +110,8 @@ export class Cruiser {
 
   place(x: number, z: number, yaw: number) { this.x = x; this.z = z; this.yaw = yaw; this.speed = 0; this.active = true; this.path = []; this.finalYaw = null; this.doorsOpen = false; this.door = 0; this.group.visible = true; }
   retire() { this.active = false; this.siren = false; this.group.visible = false; this.flash = 0; this.path = []; }
-  drive(path: Waypoint[], finalYaw: number | null = null) { this.path = path; this.finalYaw = finalYaw; this.doorsOpen = false; }
+  private backing = false;
+  drive(path: Waypoint[], finalYaw: number | null = null) { this.path = path; this.finalYaw = finalYaw; this.doorsOpen = false; this.backing = false; }
   get arrived() { return !this.path.length && Math.abs(this.speed) < 0.1; }
   /** Car-local point in world space. */
   at(x: number, z: number) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return { x: this.x + x * c + z * s, z: this.z - x * s + z * c }; }
@@ -133,8 +135,14 @@ export class Cruiser {
       }
       const d = wrap(Math.atan2(tx - this.x, tz - this.z) - this.yaw);
       want = Math.min(want, 13 / (1 + Math.abs(d) * 3.2));
+      // Too tight for the street: shuttle between the kerbs like any three-point turn.
+      const nose = this.z + fz * 3.4, tail = this.z - fz * 3.4;
+      if (Math.abs(d) < 0.75 || this.x < STREET.x0 + 4) this.backing = false;
+      else if (!this.backing && Math.abs(nose) > 4.3 && nose * fz > 0) this.backing = true;
+      else if (this.backing && Math.abs(tail) > 4.3 && tail * fz < 0) this.backing = false;
+      if (this.backing) want = -2.6;
       this.speed += Math.max(-9 * dt, Math.min(5.5 * dt, want - this.speed));
-      this.yaw += Math.max(-1, Math.min(1, d * 2.6)) * Math.min(1.3, this.speed * 0.3) * dt;
+      this.yaw += Math.max(-1, Math.min(1, d * 2.6)) * Math.min(1.3, Math.abs(this.speed) * 0.3) * dt;
       this.x += Math.sin(this.yaw) * this.speed * dt; this.z += Math.cos(this.yaw) * this.speed * dt;
       const near = Math.hypot(goal.x - this.x, goal.z - this.z), passed = (goal.x - this.x) * Math.sin(this.yaw) + (goal.z - this.z) * Math.cos(this.yaw) < 0;
       if (this.path.length > 1 ? near < 3.2 || (passed && near < 6) : near < 0.6 || (passed && near < 4)) this.path.shift();
