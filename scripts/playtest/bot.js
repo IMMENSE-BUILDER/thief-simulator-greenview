@@ -71,6 +71,9 @@ export async function createBot() {
     return done();
   }
 
+  /** Paths ignore parked vehicles, so walk round whatever is in the way, trying alternate sides and longer detours. */
+  function* skirt(dx, dz, n) { const l = Math.hypot(dx, dz) || 1, s = n % 2 ? 1 : -1, len = 25 + (n >> 1) * 45; for (let i = 0; i < len; i++) yield* step(-dz / l * s, dx / l * s); for (let i = 0; i < len * 0.7; i++) yield* step(dx / l, dz / l); only(); }
+
   /** Walk there, opening doors on the way. `through` allows locked doors the bot intends to open. */
   function* goto(x, z, level = 0, opts = {}) {
     const p = state.player, pass = (o) => o.open || o.broken || (o.kind !== 'window' && !o.locked) || (opts.through?.(o) ?? false);
@@ -83,12 +86,12 @@ export async function createBot() {
         const shut = path.doors.find((o) => !o.open && Math.hypot(o.x - p.x, o.z - p.z) < 1.5 + (o.width > 2 ? 0.8 : 0));
         if (shut) { only(); yield* use(/^(Open|Unlock|Pick|Force|Hack|Raise|Use)/i, () => shut.open, shut.x, shut.z, 5); if (!shut.open) { note(`could not open ${shut.id}: ${prompt()?.label} ${prompt()?.blocked ?? ''}`); return false; } again = true; break; }
         yield* step(q.x - p.x, q.z - p.z, opts.crouch ? [] : []);
-        if (d < best - 0.02) { best = d; stuck = 0; } else if (++stuck > 50) { again = true; yield* step(Math.random() - 0.5, Math.random() - 0.5); yield* frames(12); break; }
+        if (d < best - 0.02) { best = d; stuck = 0; } else if (++stuck > 40) { again = true; yield* skirt(q.x - p.x, q.z - p.z, tries); break; }
       }
       only(); if (!again && near(end.x, end.z) < 0.6) return true;
       yield;
     }
-    note(`gave up walking to ${x.toFixed(1)},${z.toFixed(1)}`); return false;
+    note(`gave up walking to ${x.toFixed(1)},${z.toFixed(1)} from ${p.x.toFixed(1)},${p.z.toFixed(1)} mode ${state.mode} busy ${p.busy} drag ${state.carry?.item}`); return false;
   }
 
   const inside = (l) => l.taken;
