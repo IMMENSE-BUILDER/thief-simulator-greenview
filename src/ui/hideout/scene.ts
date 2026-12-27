@@ -11,9 +11,9 @@ export type Station = 'title' | 'debrief' | 'pawn' | 'contracts' | 'gear' | 'sta
 const SHOTS: Record<Station, { from: [number, number, number]; to: [number, number, number]; shift: number; fov: number }> = {
   title: { from: [-4.4, 1.7, 1.1], to: [8, 1.35, 0.25], shift: -0.13, fov: 42 },
   debrief: { from: [-0.6, 2.35, 4.1], to: [-1.6, 1, -4], shift: 0.23, fov: 46 },
-  pawn: { from: [-2.3, 1.95, -0.9], to: [-2.55, 1, -4.2], shift: 0.23, fov: 40 },
+  pawn: { from: [-2.1, 2.05, 0], to: [-2.45, 1.15, -4.2], shift: 0.2, fov: 40 },
   contracts: { from: [1.75, 1.75, -0.5], to: [1.6, 1.72, -4.4], shift: 0.23, fov: 38 },
-  gear: { from: [-2.4, 2.05, -1.4], to: [-2.75, 1.85, -4.4], shift: 0.23, fov: 38 },
+  gear: { from: [-2.6, 2.1, 0.5], to: [-3.05, 1.75, -4.4], shift: 0.2, fov: 38 },
   stash: { from: [-1.9, 1.75, 1.5], to: [-6, 1.35, 1.2], shift: 0.23, fov: 44 },
   leave: { from: [-1.4, 1.75, 0.2], to: [8, 1.35, 0.2], shift: 0.23, fov: 46 },
 };
@@ -97,7 +97,7 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
     const c = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.9, 40, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying float h; varying vec3 n; varying vec3 e; void main(){ h = uv.y; vec4 p = modelViewMatrix * vec4(position,1.); n = normalMatrix * normal; e = -p.xyz; gl_Position = projectionMatrix * p; }', fragmentShader: 'varying float h; varying vec3 n; varying vec3 e; void main(){ float f = pow(abs(dot(normalize(n), normalize(e))), 1.6); gl_FragColor = vec4(1., .78, .5, 1.) * f * h * h * .055; }' })); c.position.set(x, 1.62, z); scene.add(c);
     return l;
   };
-  const main = pendant(-2.5, -3.45, 46, true), second = pendant(1.6, -3.1, 34, false);
+  const main = pendant(-2.5, -3.35, 32, true), second = pendant(1.6, -3.1, 34, false);
   pendant(-4.6, 1.3, 30, false); pendant(1.1, 1.5, 26, false);
   const fill = new THREE.HemisphereLight(0x6f8db0, 0x3a2f24, 0.8); scene.add(fill);
 
@@ -121,7 +121,7 @@ export function createHideoutScene(renderer: THREE.WebGLRenderer) {
       for (const i of [...stash].sort((a, b) => ITEMS[b.item].size[0] - ITEMS[a.item].size[0])) {
         if (i.item === 'sports_car') continue;
         const [w, h] = ITEMS[i.item].size, wide = Math.max(w, 0.17), row = h > 0.66 ? -1 : at.findIndex((z) => z + wide < shelfZ[1] - 0.1), p = lootProp(i.item);
-        if (row < 0) { const n = shelf.children.filter((c) => c.userData.floor).length; if (n > 9) continue; p.userData.floor = true; p.position.set(X0 + 1 + (n % 3) * 0.13, 0, -1.2 + n * 0.5); p.rotation.y = Math.PI / 2; } else { p.position.set(X0 + 0.42, LEVELS[row] + 0.026, at[row] + wide / 2); p.rotation.y = Math.PI / 2; at[row] += wide + 0.07; }
+        if (row < 0) { const n = shelf.children.filter((c) => c.userData.floor).length; if (n > 9) continue; p.userData.floor = true; p.position.set(X0 + 1 + (n % 3) * 0.13, 0, -1.2 + n * 0.5); p.rotation.y = Math.PI / 2; } else { p.position.set(X0 + 0.42, LEVELS[[1, 2, 0][row]] + 0.026, at[row] + wide / 2); p.rotation.y = Math.PI / 2; at[row] += wide + 0.07; }
         shelf.add(p);
       }
       main.shadow.needsUpdate = true;
