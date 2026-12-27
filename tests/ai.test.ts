@@ -138,11 +138,11 @@ describe('surroundings', () => {
 
 describe('police', () => {
   it('arrive, search, seal the gate, give up and leave', () => {
-    const g = rig(1), phases: string[] = []; let sealed = false;
+    const g = rig(1), phases: string[] = []; let sealed = false, atGate = false;
     g.bus.on('policePhase', ({ phase }) => phases.push(phase));
     g.ai.callPolice('h103', 'test'); g.state.police.lastKnown = null;
-    g.run(260, () => { sealed ||= g.state.police.roadblock; }, 1 / 20);
-    expect(phases).toEqual(['countdown', 'responding', 'searching', 'leaving', 'none']); expect(sealed).toBe(true); expect(g.state.police.roadblock).toBe(false); expect(g.ai.policeCars.length).toBe(0);
+    g.run(260, () => { if (g.state.police.roadblock && !sealed) { sealed = true; atGate = g.ai.policeCars.filter((c) => Math.abs(c.x - 86) < 5).length === 2; } }, 1 / 20);
+    expect(phases).toEqual(['countdown', 'responding', 'searching', 'leaving', 'none']); expect([sealed, atGate]).toEqual([true, true]); expect(g.state.police.roadblock).toBe(false); expect(g.ai.policeCars.length).toBe(0);
   });
   it('leave time to drive out before the roadblock', () => {
     const g = rig(1); g.ai.callPolice('h101', 'test'); let t0 = 0; g.run(200, (t) => { if (!t0 && g.state.police.roadblock) t0 = t; }, 1 / 20); expect(t0).toBeGreaterThan(55);

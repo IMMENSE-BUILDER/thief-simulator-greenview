@@ -176,7 +176,7 @@ export class PoliceForce {
         this.unload(dt);
         this.blockIn -= dt;
         if (this.blockIn <= 0 && !p.roadblock && !this.blockCars.length) this.closeGate();
-        if (this.blockCars.length && !p.roadblock && this.blockCars.every((c) => c.arrived)) this.sealGate();
+        if (this.blockCars.length && !p.roadblock && this.blockCars.every((c) => c.arrived && !this.queue.some((q) => q.car === c))) this.sealGate();
         if (p.timer <= 0) { this.setPhase('leaving', 20); for (const o of this.officers) o.recall(); }
         break;
       case 'leaving': this.depart(); break;
