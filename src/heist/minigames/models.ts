@@ -44,7 +44,7 @@ export class LockpickModel {
     this.pins.forEach((p, i) => { if (!p.set && i !== this.sel) p.height = toward(p.height, 0, dt * 3); });
     const p = this.pins[this.sel];
     if (p.set) return;
-    const stiff = this.sel === bind, up = stiff ? 0.46 : 2.2;
+    const stiff = this.sel === bind, up = stiff ? 0.4 : 2.2, before = p.height;
     if (reach !== null) p.height = clamp(p.height + clamp(reach - p.height, -dt * 2.6, dt * up), 0, 1);
     else if (lift) p.height = clamp(p.height + lift * dt * (lift < 0 ? 1.8 : stiff ? up : 1.2), 0, 1);
     else if (!stiff) p.height = toward(p.height, 0, dt * 1.6);
@@ -56,8 +56,9 @@ export class LockpickModel {
         if (last >= 0 && this.pins.length > 3) this.pins[last].set = false;
         if (this.stress >= 1 - 1e-6) { this.broken = true; on('snap', this.sel); } else on('slip', this.sel);
       } else if (p.height >= p.target - this.zone) {
-        this.dwell += dt;
-        if (this.dwell > 0.09) { p.set = true; p.height = p.target; this.dwell = 0; on('set', this.sel); if (this.pins.every((q) => q.set)) { this.opened = true; on('open', this.sel); } }
+        // The pin only catches when the lift eases off inside the window: pushing straight through oversets it.
+        this.dwell = Math.abs(p.height - before) < 0.16 * dt ? this.dwell + dt : 0;
+        if (this.dwell > 0.06) { p.set = true; p.height = p.target; this.dwell = 0; on('set', this.sel); if (this.pins.every((q) => q.set)) { this.opened = true; on('open', this.sel); } }
       } else this.dwell = 0;
     } else if (this.tension > 0.35 && p.height > 0.94) this.stress = Math.min(0.98, this.stress + dt * 0.12);
   }
@@ -86,7 +87,7 @@ export class GlassCutModel {
     const rate = dt > 0 ? Math.abs(turn) / dt : 0;
     let harm = 0;
     if (dev > this.band) harm = 0.35 + (dev - this.band) * 3.2;
-    else if (rate > CUT.maxTurn) { harm = 0.3 + (rate - CUT.maxTurn) * 0.12; this.fast = true; }
+    else if (rate > CUT.maxTurn) { harm = 0.3 + (rate - CUT.maxTurn) * 0.35; this.fast = true; }
     if (harm) {
       this.integrity = Math.max(0, this.integrity - Math.min(harm, 2.2) * dt);
       const s = Math.floor((1 - this.integrity) * 4);

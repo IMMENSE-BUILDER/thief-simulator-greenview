@@ -37,7 +37,7 @@ export class LockpickGame implements Minigame {
       if (e === 'snap') { this.shakeT[i] = 0.6; this.fx.sound('pick_fail', 0.7); this.fx.ping(this.slipRadius * 1.5); io.shake(14); io.say('The pick snapped', 'bad'); io.finish('fail', 0.9); }
       if (e === 'open') { this.fx.sound('pick_open'); io.say('Unlocked', 'good'); io.finish('success', 0.75); }
     });
-    if (this.clock < 0.1) io.say('Hold tension, then find the stiff pin and lift it until its split meets the line');
+    if (this.clock < 0.1) io.say('Hold tension, then find the stiff pin and lift it, stopping when its split meets the line');
     const sel = m.pins[m.sel], stiff = m.binding === m.sel && !sel.set;
     this.tick -= dt * (stiff && sel.height > 0.03 && (up || (reach ?? 0) > sel.height + 0.02) ? 1 : 0); if (this.tick < 0) { this.tick = 0.075; this.fx.sound('pick_tick', 1.1 + sel.height * 0.5, 0.35); }
     this.turn += ((m.opened ? 1 : m.tension * 0.05 + (m.setCount / m.pins.length) * 0.05) - this.turn) * (1 - Math.exp(-dt * 9));

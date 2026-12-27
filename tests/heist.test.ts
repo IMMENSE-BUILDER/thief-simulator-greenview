@@ -6,7 +6,7 @@ import { FURNITURE } from '../src/data/furniture';
 import { ITEMS } from '../src/data/items';
 import { landing, windowPath } from '../src/heist/climb';
 import { seatAll } from '../src/heist/layout';
-import { CUT, GlassCutModel, HACK, HackModel, LockpickModel, SafeModel, seeded, wrap } from '../src/heist/minigames/models';
+import { CUT, GlassCutModel, HACK, HackModel, LockpickModel, SafeModel, seeded } from '../src/heist/minigames/models';
 import { itemGeometry } from '../src/heist/props/items';
 import { containerVerdict, lootShare, openingVerdict, packBlocked, packUse, trunkSlots, trunkUse, type Kit } from '../src/heist/rules';
 import { packBay, VAN_BAY } from '../src/heist/vehicles/packing';
@@ -116,7 +116,7 @@ describe('minigames', () => {
     const idle = new HackModel(2, seeded(3)); for (let i = 0; i < 2000; i++) idle.step(1 / 60, () => {}); expect(idle.failed).toBe(true);
   });
   it('opens the safe by turning each wheel the right way and stopping on the notch', () => {
-    for (let tier = 1; tier <= 3; tier++) for (let s = 0; s < 10; s++) { const m = new SafeModel(tier, seeded(s)); let notches = 0; while (!m.opened) { const st = m.stage; for (let i = 0; i < 4000 && !(m.engaged && Math.abs(wrap(m.pos - m.numbers[st])) < 0.3); i++) m.turn(m.dir * 0.25, (e) => { if (e === 'notch') notches++; }); m.commit(() => {}); if (m.stage === st) throw new Error('stuck'); } expect(m.fails).toBe(0); expect(m.numbers.length).toBe(tier === 3 ? 4 : 3); expect(notches).toBeGreaterThan(0); }
+    for (let tier = 1; tier <= 3; tier++) for (let s = 0; s < 10; s++) { const m = new SafeModel(tier, seeded(s)); let notches = 0; while (!m.opened) { const st = m.stage, n0 = notches; for (let i = 0; i < 4000 && notches === n0; i++) m.turn(m.dir * 0.25, (e) => { if (e === 'notch') notches++; }); m.commit(() => {}); if (m.stage === st) throw new Error('stuck'); } expect(m.fails).toBe(0); expect(m.numbers.length).toBe(tier === 3 ? 4 : 3); expect(notches).toBeGreaterThan(0); }
     const bad = new SafeModel(1, seeded(1)); for (let i = 0; i < 3; i++) bad.commit(() => {}); expect(bad.lockedOut).toBe(true);
   });
 });
