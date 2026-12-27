@@ -76,6 +76,9 @@ export async function createBot() {
   /** Paths ignore parked vehicles, so walk round whatever is in the way, trying alternate sides and longer detours. */
   function* skirt(dx, dz, n) { const l = Math.hypot(dx, dz) || 1, s = n % 2 ? 1 : -1, len = 25 + (n >> 1) * 45; for (let i = 0; i < len; i++) yield* step(-dz / l * s, dx / l * s); for (let i = 0; i < len * 0.7; i++) yield* step(dx / l, dz / l); only(); }
 
+  const opt = { jam: false, speed: 10 }; let beat = 0;
+  /** Keep the pointer on the nearest live camera so the jammer has a target. */
+  const aim = () => { if (!opt.jam) return; const c = ctx.ai.cctv.filter((c) => c.active && c.jammedFor < 0.5 && c.def.level === state.player.level).sort((a, b) => near(a.def.x, a.def.z) - near(b.def.x, b.def.z))[0]; if (!c) return; const s = ctx.view.project(c.def.x, c.def.y, c.def.z); for (const t of ['pointermove', 'mousemove']) document.querySelector('#app canvas').dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { clientX: s.x, clientY: s.y, bubbles: true })); };
   /** Walk there, opening doors on the way. `through` allows locked doors the bot intends to open. */
   function* goto(x, z, level = 0, opts = {}) {
     const p = state.player, pass = (o) => o.open || o.broken || (o.kind !== 'window' && !o.locked) || (opts.through?.(o) ?? false);
@@ -87,7 +90,7 @@ export async function createBot() {
         if (d < (i === path.points.length - 1 ? 0.18 : 0.3) && (q.level === p.level || path.points[i + 1]?.level === p.level || i < path.points.length - 1)) { i++; best = 1e9; continue; }
         const shut = path.doors.find((o) => !o.open && Math.hypot(o.x - p.x, o.z - p.z) < 1.5 + (o.width > 2 ? 0.8 : 0));
         if (shut) { only(); yield* use(/^(Open|Unlock|Pick|Force|Hack|Raise|Use)/i, () => shut.open, shut.x, shut.z, 5); if (!shut.open) { note(`could not open ${shut.id}: ${prompt()?.label} ${prompt()?.blocked ?? ''}`); return false; } again = true; break; }
-        yield* step(q.x - p.x, q.z - p.z, opts.crouch ? [] : []);
+        aim(); yield* step(q.x - p.x, q.z - p.z, opt.jam && ++beat % 20 < 2 && !prompt() && ctx.ai.cctv.some((c) => c.active && c.jammedFor < 0.5 && c.def.level === p.level && near(c.def.x, c.def.z) < 13) ? ['Space'] : []);
         if (d < best - 0.02) { best = d; stuck = 0; } else if (++stuck > 40) { again = true; yield* skirt(q.x - p.x, q.z - p.z, tries); break; }
       }
       only(); if (!again && near(end.x, end.z) < 0.6) return true;
@@ -127,7 +130,7 @@ export async function createBot() {
       let a = Math.atan2(x - v.x, z - v.z) - v.yaw; a = Math.atan2(Math.sin(a), Math.cos(a));
       const back = Math.abs(a) > 2.2 && d < 14, k = []; const s = back ? -Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)) : a;
       if (s > 0.06) k.push('KeyA'); else if (s < -0.06) k.push('KeyD');
-      if (v.speed < (Math.abs(a) > 0.6 || d < 8 ? 3 : 10)) k.push(back ? 'KeyS' : 'KeyW'); if (!back && v.speed > (d < 8 ? 4 : 11)) k.push('KeyS');
+      if (v.speed < (Math.abs(a) > 0.6 || d < 8 ? 3 : opt.speed)) k.push(back ? 'KeyS' : 'KeyW'); if (!back && v.speed > (d < 8 && Math.abs(x) < 90 ? 5 : opt.speed + 1)) k.push('KeyS');
       only(...k); yield; if (i === 2399) note(`drive never reached ${x},${z}, at ${v.x.toFixed(1)},${v.z.toFixed(1)}`);
     }
     only(); if (!hold) { key('Space', true); yield* frames(50); key('Space', false); }
@@ -135,13 +138,15 @@ export async function createBot() {
   }
   /** Hold still until no guard of the house is within `r` metres of a spot. */
   function* clear(house, x, z, r = 15) { for (let i = 0; i < 60 * 120; i++) { if (!ctx.ai.npcs.some((n) => n.houseId === house && n.kind !== 'resident' && Math.hypot(n.x - x, n.z - z) < r)) { note(`clear after ${(i / 60).toFixed(0)}s`); return true; } yield; } note('never clear'); return false; }
+  function* when(ok, label) { for (let i = 0; i < 60 * 240; i++) { if (ok()) { note(`${label} after ${(i / 60).toFixed(0)}s`); return true; } yield; } note(`${label} never`); return false; }
+  function* cut(house, i) { const h = ctx.houses.find((q) => q.id === house), b = h.breakers[i], off = () => (state.houses[house].powerOff[b.power] ?? 0) > 0; yield* goto(b.x + Math.sin(b.yaw) * 0.7, b.z + Math.cos(b.yaw) * 0.7); const ok = yield* use(/Cut power/, off, b.x, b.z); note(`${b.label} off: ${ok}`); return ok; }
   function* exit() { for (let i = 0; i < 6 && state.player.vehicle; i++) { yield* tap('KeyE'); yield* frames(20); } if (state.player.vehicle) note(`stuck in the ${state.player.vehicle}: ${prompt()?.label} ${prompt()?.blocked ?? ''}`); }
   const shown = new Set(), seen = { minigames: new Set(), prompts: new Set(), blocked: new Set(), hold: 0 };
   let co = null, result;
   const end = input.endFrame.bind(input);
   input.endFrame = () => { end(); if (co) { const r = co.next(); if (r.done) { result = r.value; co = null; only(); } } };
   return {
-    log, seen, live, key, only, note, tap, frames, use, goto, take, load, board, drive, exit, clear, minigame, prompt, step, near,
+    log, seen, live, opt, key, only, note, tap, frames, use, goto, take, load, board, drive, exit, clear, cut, when, minigame, prompt, step, near,
     start(gen) { co = gen; result = undefined; }, get busy() { return !!co; }, get result() { return result; },
     /** Advance until the routine ends. Returns simulated seconds. */
     play(gen, max = 600) { co = gen; let t = 0; while (co && t < max) { G.run(4, 1 / 60); t += 4; } const late = !!co; co = null; only(); if (late) note('TIMEOUT'); return { result, t }; },
