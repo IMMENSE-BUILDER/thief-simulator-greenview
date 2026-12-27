@@ -8,7 +8,7 @@ import { landing, windowPath } from '../src/heist/climb';
 import { seatAll } from '../src/heist/layout';
 import { CUT, GlassCutModel, HACK, HackModel, LockpickModel, SafeModel, seeded } from '../src/heist/minigames/models';
 import { itemGeometry } from '../src/heist/props/items';
-import { containerVerdict, lootShare, openingVerdict, packBlocked, packUse, trunkSlots, trunkUse, type Kit } from '../src/heist/rules';
+import { containerVerdict, openingVerdict, packBlocked, packUse, trunkSlots, trunkUse, type Kit } from '../src/heist/rules';
 import { packBay, VAN_BAY } from '../src/heist/vehicles/packing';
 import { collide, drive, pushFromBody, restingMotion, SPECS } from '../src/heist/vehicles/physics';
 
@@ -47,11 +47,9 @@ describe('inventory', () => {
     expect(packBlocked(Array.from({ length: 8 }, (_, i) => held('ring', i)), 'ring', ['backpack_2'])).toBeNull();
     expect(packBlocked(Array.from({ length: 4 }, (_, i) => held('coffee_machine', i)).slice(0, 2), 'coffee_machine', [])).toContain('Too heavy');
   });
-  it('measures trunk use and completion', () => {
+  it('measures trunk use', () => {
     expect(trunkUse([held('tv65'), held('painting_small'), held('ring')])).toBe(3);
     expect([trunkSlots([]), trunkSlots(['trunk_2']), trunkSlots(['trunk_2', 'trunk_3'])]).toEqual([6, 9, 12]);
-    const loot = [{ id: 'a', item: 'ring' as const }, { id: 'b', item: 'ring' as const }];
-    expect(lootShare(loot, ['a'])).toBe(0.5);
   });
   it('stacks a full van without overlaps or floating outside the walls', () => {
     const load: ItemId[] = ['tv65', 'painting_large', 'microwave', 'small_safe', 'gaming_rig', 'painting_master', 'stereo', 'guitar', 'bronze_bust'];

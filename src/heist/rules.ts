@@ -92,14 +92,5 @@ export function packBlocked(items: readonly HeldItem[], item: HeldItem['item'], 
 export function trunkSlots(gear: readonly GearId[]) { return gear.includes('trunk_3') ? 12 : gear.includes('trunk_2') ? 9 : 6; }
 export const trunkUse = (trunk: readonly HeldItem[]) => trunk.reduce((s, i) => s + ITEMS[i.item].slots, 0);
 
-/** Share of a house's movable value that counts as cleaning it out. */
-export const COMPLETE_SHARE = 0.5;
-export function lootShare(loot: readonly Pick<Loot, 'id' | 'item'>[], taken: readonly string[]) {
-  let all = 0, got = 0;
-  for (const l of loot) { const v = ITEMS[l.item].value; all += v; if (taken.includes(l.id)) got += v; }
-  return all ? got / all : 0;
-}
-export const haulValue = (items: readonly HeldItem[]) => items.reduce((s, i) => s + ITEMS[i.item].value, 0);
-
 /** How far dropping an item carries. */
 export const dropNoise = (weight: number, soft: boolean) => (3.5 + Math.min(8, weight * 0.28)) * (soft ? 0.6 : 1);

@@ -7,7 +7,7 @@ import { along, type ClimbPath } from './climb';
 import { findTargets, type Found, type Target } from './finder';
 import { createLoot } from './loot';
 import { createRunner } from './minigames/shell';
-import { COMPLETE_SHARE, haulValue, lootShare, NOISE, packLimits, packUse, trunkSlots } from './rules';
+import { NOISE, packLimits, packUse, trunkSlots } from './rules';
 import { createTools, Glyph } from './tools';
 import { createVehicles } from './vehicles';
 
@@ -80,12 +80,9 @@ export function createHeist(ctx: GameContext): HeistService & System {
   };
 
   function leaveTown(id: string) {
-    const hot = state.police.phase === 'countdown' || state.police.phase === 'responding' || state.police.phase === 'searching', v = state.vehicles[id], haul: HeldItem[] = [...state.backpack, ...Object.values(state.vehicles).flatMap((q) => q.trunk)];
+    const hot = state.police.phase === 'countdown' || state.police.phase === 'responding' || state.police.phase === 'searching', v = state.vehicles[id];
     let car: HeldItem | null = null;
-    if (v.kind === 'sports') { car = { uid: `sports_car#${Math.round(state.time)}`, item: 'sports_car', lootId: null, houseId: 'h106' }; v.trunk.push(car); haul.push(car); if (!state.houses.h106.lootTaken.includes('sports_car')) state.houses.h106.lootTaken.push('sports_car'); state.stats.itemsStolen++; v.available = false; bus.emit('itemStored', { item: car, vehicle: id }); }
-    if (haul.length) state.stats.heists++;
-    state.stats.bestHaul = Math.max(state.stats.bestHaul, haulValue(haul));
-    for (const h of ctx.houses) if (!state.houses[h.id].completed && lootShare(h.loot, state.houses[h.id].lootTaken) >= COMPLETE_SHARE) state.houses[h.id].completed = true;
+    if (v.kind === 'sports') { car = { uid: `sports_car#${Math.round(state.time)}`, item: 'sports_car', lootId: null, houseId: 'h106' }; v.trunk.push(car); if (!state.houses.h106.lootTaken.includes('sports_car')) state.houses.h106.lootTaken.push('sports_car'); state.stats.itemsStolen++; v.available = false; bus.emit('itemStored', { item: car, vehicle: id }); }
     ctx.audio.loop('engine', 0, { key: id }); idle();
     ctx.economy.enterHideout(hot);
     // The car leaves on its own wheels rather than in a trunk, so make sure it reached the stash.
