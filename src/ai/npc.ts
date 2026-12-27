@@ -241,7 +241,8 @@ export abstract class Npc implements NpcView {
   hear(e: NoiseEvent, amount: number) {
     if (STATE[this.mode] === 'alert') { if (e.byPlayer) { this.lastKnown = { x: e.x, z: e.z, level: e.level }; this.onHeardInAlert(); } return; }
     this.heard = Math.min(1.6, this.heard + amount * (1 + 0.15 * Math.min(3, this.nerves)));
-    if (this.heard >= 0.85) { const loud = this.heard; this.heard = 0.35; if (this.kind !== 'dog') this.remark(REMARK.ear, 1.3); this.suspect({ x: e.x, z: e.z, level: e.level }, loud > 1.35); }
+    // It takes less to wake someone than to make them get up from the sofa: they were not expecting any sound at all.
+    if (this.heard >= (this.asleep ? 0.5 : 0.85)) { const loud = this.heard; this.heard = 0.35; if (this.kind !== 'dog') this.remark(REMARK.ear, 1.3); this.suspect({ x: e.x, z: e.z, level: e.level }, loud > 1.35); }
   }
   protected onHeardInAlert() {}
 

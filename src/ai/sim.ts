@@ -6,7 +6,7 @@ import { ITEMS } from '../data/items';
 import { outwardYaw } from '../world/house';
 import { buildRoute, type Route } from './nav';
 import type { Npc } from './npc';
-import { hearing, visibilityOf } from './perception';
+import { NOISE_WEIGHT, hearing, visibilityOf } from './perception';
 import type { PoliceForce } from './police';
 
 export type EvidenceKind = 'door' | 'break' | 'cut' | 'loot' | 'container';
@@ -136,7 +136,9 @@ export class Sim {
       if (n === this.quiet || !n.present || Math.hypot(n.x - e.x, n.z - e.z) >= e.radius) continue;
       if (!e.byPlayer && e.kind !== 'alarm' && e.kind !== 'shout' && e.kind !== 'bark' && e.kind !== 'glass') continue;
       if ((e.kind === 'shout' || e.kind === 'bark') && this.quiet && this.quiet.houseId !== n.houseId) continue;
-      const v = hearing(e.kind, this.ctx.world.soundDistance(e, n), e.radius, n.asleep);
+      // Blows and breaking glass also carry through the structure, whatever doors are shut.
+      const air = this.ctx.world.soundDistance(e, n), d = NOISE_WEIGHT[e.kind] >= 1.5 ? Math.min(air, (Math.hypot(n.x - e.x, n.z - e.z) + Math.abs(n.level - e.level) * 3) * 1.5) : air;
+      const v = hearing(e.kind, d, e.radius, n.asleep);
       if (v > 0) n.hear(e, v);
     }
   }
