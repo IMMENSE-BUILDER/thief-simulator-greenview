@@ -107,6 +107,27 @@ describe('stealth', () => {
   });
 });
 
+describe('household and guards', () => {
+  it('lights the room people are using before the street gets dark', () => {
+    const g = rig(19.65); g.run(2);
+    expect([g.ctx.lights.room('h102.living')!.on, g.ctx.lights.room('h102.dining')!.on]).toEqual([true, true]);
+    g.state.time = 13 * 60; g.ai.reset(); expect(g.ctx.lights.all.filter((l) => l.kind === 'room' && l.on)).toEqual([]);
+  });
+  it('notices a missing television on coming home', () => {
+    const g = rig(14.9), tv = houseById.h101.loot.find((l) => l.item === 'tv32' || l.item === 'tv65')!, n = g.npc('h101.p0');
+    expect(n.present).toBe(false); g.bus.emit('lootTaken', { loot: tv }); g.run(120);
+    expect(n.present).toBe(true); expect(g.log).toContain('policeCalled');
+  });
+  it('sends a housemate to look in on someone who was startled', () => {
+    const g = rig(19.7), a = g.npc('h102.p0'), b = g.npc('h102.p1');
+    a.suspect({ x: a.x + 1, z: a.z, level: 0 }); g.run(0.1); expect(b.mode).toBe('check'); g.run(45); expect([a.mode, b.mode]).toEqual(['routine', 'routine']);
+  });
+  it('has a second guard cover the first', () => {
+    const g = rig(23), [a, b, c] = g.ai.npcs.filter((n) => n.houseId === 'h106' && n.kind === 'guard') as Npc[];
+    a.suspect({ x: a.x + 2, z: a.z, level: a.level }); expect([b.mode, c.mode].filter((m) => m === 'cover').length).toBe(1);
+  });
+});
+
 describe('security', () => {
   it('trips an entry alarm unless it is disarmed first', () => {
     for (const disarm of [false, true]) {
