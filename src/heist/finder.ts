@@ -23,7 +23,10 @@ const onUnsearched = (h: House, l: Loot) => {
   return false;
 };
 
-/** Picks what `E` applies to: near beats far, in front beats behind, small things on a table beat the table, and the table's drawers beat a heavy thing on it: once it is lifted, no hand is free to search. */
+/** True for a painting swung clear of a safe that is still shut. */
+const besideShutSafe = (h: House, frame: Furniture | null) => !!frame?.moved && h.furniture.some((f) => f.id === frame.conceals && !f.opened);
+
+/** Picks what `E` applies to: near beats far, in front beats behind, small things on a table beat the table, and the table's drawers beat a heavy thing on it, as does a safe the painting beside it was hiding: once it is lifted, no hand is free to search. */
 export function findTargets(ctx: GameContext, loot: LootView, usable: (t: Target) => boolean): Found | null {
   const { state, world, houses } = ctx, p = state.player, room = world.roomAt(p.x, p.z, p.level), fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
   let best: Found | null = null;
@@ -37,7 +40,7 @@ export function findTargets(ctx: GameContext, loot: LootView, usable: (t: Target
     if (!inHouse(h.lot, p.x, p.z)) continue;
     for (const l of h.loot) {
       if (l.level !== p.level || l.roomId !== room?.id || !loot.visible(l) || (l.container && !world.furniture.get(l.container)!.opened)) continue;
-      loot.at(l, pos); const d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d < 1.8) offer({ kind: 'loot', ref: l }, l.id, pos.x, pos.y, pos.z, d, ITEMS[l.item].heavy && onUnsearched(h, l) ? 0.25 : -0.4);
+      loot.at(l, pos); const d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d < 1.8) offer({ kind: 'loot', ref: l }, l.id, pos.x, pos.y, pos.z, d, !ITEMS[l.item].heavy ? -0.4 : besideShutSafe(h, loot.frameOf(l)) ? 0.4 : onUnsearched(h, l) ? 0.25 : -0.4);
     }
     for (const o of h.openings) {
       if (o.level !== p.level || o.kind === 'arch') continue;
