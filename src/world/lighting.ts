@@ -12,10 +12,13 @@ import type { RoomTable, Slots } from './slots';
 export class SlotPicker<T> {
   readonly items: (T | null)[]; readonly weight: number[];
   private score: number[] = [];
-  constructor(private n: number, private rate = 5) { this.items = Array(n).fill(null); this.weight = Array(n).fill(0); }
+  /** Seat fewer sources than there are slots; the most relevant ones keep theirs. */
+  setLimit(limit: number) { this.limit = Math.min(limit, this.items.length); this.items.fill(null, this.limit); this.weight.fill(0, this.limit); }
+  private limit: number;
+  constructor(n: number, private rate = 5) { this.limit = n; this.items = Array(n).fill(null); this.weight = Array(n).fill(0); }
   /** `rank` is lower for more relevant sources; Infinity means the source is off. */
   update(sources: readonly T[], rank: (s: T) => number, dt: number) {
-    const { items, weight, score, n } = this;
+    const { items, weight, score, limit: n } = this;
     for (let i = 0; i < n; i++) score[i] = items[i] === null ? Infinity : rank(items[i]!);
     for (let i = 0; i < n; i++) {
       const cur = items[i]; if (cur !== null && !(weight[i] <= 0 && score[i] === Infinity)) continue;
@@ -51,8 +54,7 @@ export class LightRig {
   realLights = POOL + 1;
 
   /** Limits set by the graphics quality. */
-  setLimits(lamps: number, points: number, shadow: boolean) { this.u.uExtCount.value = lamps; this.points = points; this.pool.forEach((p, i) => { p.visible = i < points; }); this.hero.visible = shadow; }
-  private points = POOL;
+  setLimits(lamps: number, points: number, shadow: boolean) { this.u.uExtCount.value = lamps; this.ext.setLimit(lamps); this.dyn.setLimit(points); this.pool.forEach((p, i) => { p.visible = i < points; }); this.hero.visible = shadow; }
   /** Where the shadowed lamp hangs; names its static shadows. */
   heroKey = '';
 
@@ -74,7 +76,7 @@ export class LightRig {
     const { lights, u, table } = this;
     this.outdoor.length = 0; for (const l of lights.all) if (l.kind !== 'room') this.outdoor.push(l);
     this.ext.update(this.outdoor, (l) => { const d = Math.hypot(l.x - fx, l.z - fz); return lights.lit(l) && d < reach + l.radius ? d : Infinity; }, dt);
-    const heroLight = this.heroPick.items[0], heroOn = this.heroPick.weight[0];
+    const heroLight = this.heroPick.items[0], heroOn = this.hero.visible ? this.heroPick.weight[0] : 0;
     // Daylight drowns lamps out; adding them at full strength would paint yellow pools at noon.
     const lampShare = 0.08 + 0.92 * night;
     for (let i = 0; i < EXT_LIGHTS; i++) {
@@ -92,7 +94,7 @@ export class LightRig {
     }
     // Real lights only serve things that move: people, loot, vehicles.
     this.dyn.update(lights.all, (l) => { if (!lights.lit(l)) return Infinity; const d = Math.hypot(l.x - player.x, l.z - player.z, (l.level - player.level) * 5); if (d > reach + l.radius) return Infinity; return l.kind === 'room' ? (l.houseId === open ? d : Infinity) : player.room ? d + 6 : d; }, dt);
-    this.pool.forEach((p, i) => { const l = this.dyn.items[i]; if (!l || i >= this.points) { p.intensity = 0; return; } p.color.set(l.color); p.position.set(l.x, l.y, l.z); p.distance = l.radius * 1.5; p.intensity = this.dyn.weight[i] * l.intensity * (l.kind === 'room' ? 13 : 26 * lampShare) * (l === heroLight ? 1 - 0.5 * heroOn : 1); });
+    this.pool.forEach((p, i) => { const l = this.dyn.items[i]; if (!l) { p.intensity = 0; return; } p.color.set(l.color); p.position.set(l.x, l.y, l.z); p.distance = l.radius * 1.5; p.intensity = this.dyn.weight[i] * l.intensity * (l.kind === 'room' ? 13 : 26 * lampShare) * (l === heroLight ? 1 - 0.5 * heroOn : 1); });
     // A faint cool light from the camera side keeps the thief readable in the dark.
     this.near.position.set(player.x + u.uCamDir.value.x * 1.6 + u.uCamDir.value.y * 0.9, player.y + 2.6, player.z + u.uCamDir.value.y * 1.6 - u.uCamDir.value.x * 0.9); this.near.intensity = player.shown ? 5.5 * night + 0.5 : 0;
 

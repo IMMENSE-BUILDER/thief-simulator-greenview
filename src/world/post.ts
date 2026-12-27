@@ -36,6 +36,22 @@ export class Post {
   private bloom = true;
   resize() { this.renderer.getDrawingBufferSize(this.size); this.target.setSize(this.size.x, this.size.y); this.mips.forEach((m, i) => m.setSize(Math.max(2, this.size.x >> (i + 1)), Math.max(2, this.size.y >> (i + 1)))); this.out.uniforms.aspect.value = this.size.x / this.size.y; }
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true) { this.tri.material = m; this.renderer.setRenderTarget(to); this.renderer.autoClear = clear; this.renderer.render(this.scene, this.cam); this.renderer.autoClear = true; }
+  /** Compile and upload everything in the scene, including what is hidden or out of view, with the target the game renders to. */
+  async warm(scene: THREE.Scene, camera: THREE.Camera) {
+    const r = this.renderer, hidden: THREE.Object3D[] = [], off: THREE.Object3D[] = [], culled: THREE.Object3D[] = [];
+    // Lights that are off stay off: their number is part of every shader.
+    const visit = (o: THREE.Object3D, shown: boolean) => {
+      const light = (o as THREE.Light).isLight;
+      if (light && !shown && o.visible) { o.visible = false; off.push(o); } else if (!light && !o.visible) { o.visible = true; hidden.push(o); }
+      if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); }
+      for (const c of o.children) visit(c, shown && c.visible);
+    };
+    visit(scene, scene.visible);
+    r.setRenderTarget(this.target); const done = r.compileAsync(scene, camera); r.setRenderTarget(null);
+    await done;
+    this.render(scene, camera, 0, 0, 1);
+    for (const o of hidden) o.visible = false; for (const o of off) o.visible = true; for (const o of culled) o.frustumCulled = true;
+  }
   render(scene: THREE.Scene, camera: THREE.Camera, nv: number, time: number, night: number) {
     const r = this.renderer; r.setRenderTarget(this.target); r.render(scene, camera);
     let src: THREE.WebGLRenderTarget = this.target; if (this.bloom) this.mips.forEach((m, i) => { this.down.uniforms.tex.value = src.texture; this.down.uniforms.px.value.set(1 / src.width, 1 / src.height); this.down.uniforms.cut.value = i ? 0 : 1.1; this.pass(this.down, m); src = m; });

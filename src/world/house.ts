@@ -61,7 +61,7 @@ const isGrand = (r: Room) => ['hall', 'gallery', 'library', 'living', 'dining', 
 export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable): BuiltHouse {
   const L = LOOKS[h.id], S = h.style, q = (h.quarter * Math.PI) / 2, rand = rng(h.center.x * 31 + 7);
   const roomById = new Map(h.rooms.map((r) => [r.id, r]));
-  const hs: HouseSlots = { house: h, top: 0, roof: slots.alloc(), lowRoof: slots.alloc(), level: [slots.alloc(), slots.alloc()], walls: [], followers: [] };
+  const hs: HouseSlots = { house: h, top: 0, roof: slots.alloc(), lowRoof: slots.alloc(), level: [slots.alloc(), slots.alloc()], hung: [slots.alloc(), slots.alloc()], walls: [], followers: [] };
   const built: BuiltHouse = { slots: hs, openings: [], lamps: [], breakers: [], alarm: null, mounts: { climbLeaves: [], flowers: [], hedges: h.fences.filter((f) => f.kind === 'hedge') } };
   const skin = (level: number): [MatId, number] => (level === 1 && L.upper ? L.upper : [S.wall, S.color]);
   const local = (r: Rect): Rect => { const c = Math.round(Math.cos(q)), s = Math.round(Math.sin(q)); const f = (x: number, z: number) => { const dx = x - h.center.x, dz = z - h.center.z; return [dx * c - dz * s, dx * s + dz * c]; }; const [ax, az] = f(r.x0, r.z0), [bx, bz] = f(r.x1, r.z1); return { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) }; };
@@ -103,7 +103,7 @@ export function buildHouse(b: Builder, h: House, slots: Slots, rooms: RoomTable)
     const y = r.level * STORY_H, X0 = r.x0 + 0.62, X1 = r.x1 - 0.62, Z0 = r.z0 + 0.62, Z1 = r.z1 - 0.62, lamp = h.lights.find((l) => l.roomId === r.id); b.chunk = `in${r.level}`; b.slot = hs.level[r.level]; b.room = rooms.of(r.id);
     if (r.floor !== 'carpet' && !h.stairs.some((s) => s.x0 < r.x1 && s.x1 > r.x0 && s.z0 < r.z1 && s.z1 > r.z0)) for (const [i, w] of [[0, 0.16], [0.26, 0.05]]) { b.use(r.floor === 'tile' ? 'marble' : 'hardwood', r.floor === 'tile' ? 0x4a4238 : 0x3d2415); const x0 = X0 + i, x1 = X1 - i, z0 = Z0 + i, z1 = Z1 - i, q = (a: number, c: number, e: number, f: number) => b.quad([a, y + 0.005, f], [c, y + 0.005, f], [c, y + 0.005, e], [a, y + 0.005, e]); q(x0, x1, z0, z0 + w); q(x0, x1, z1 - w, z1); q(x0, x0 + w, z0, z1); q(x1 - w, x1, z0, z1); }
     if (lamp && !h.stairs.some((q) => lamp.x > q.x0 - 0.7 && lamp.x < q.x1 + 0.7 && lamp.z > q.z0 - 0.7 && lamp.z < q.z1 + 0.7) && (r.x1 - r.x0) * (r.z1 - r.z0) > 48) b.at(lamp.x, y, lamp.z, 0.3, () => {
-      b.casts = false; const big = (r.x1 - r.x0) * (r.z1 - r.z0) > 85, R = big ? 0.62 : 0.46; b.use('chrome', 0xc09a55).bar([0, 2.2, 0], [0, 2.69, 0], 0.014, 6).lathe(0, 1.98, 0, [[0, 0], [0.05, 0.02], [0.09, 0.1], [0.04, 0.2], [0.03, 0.26]], 12);
+      b.slot = hs.hung![r.level]; b.casts = false; const big = (r.x1 - r.x0) * (r.z1 - r.z0) > 85, R = big ? 0.62 : 0.46; b.use('chrome', 0xc09a55).bar([0, 2.2, 0], [0, 2.69, 0], 0.014, 6).lathe(0, 1.98, 0, [[0, 0], [0.05, 0.02], [0.09, 0.1], [0.04, 0.2], [0.03, 0.26]], 12);
       for (let i = 0; i < (big ? 8 : 6); i++) { const a = (i / (big ? 8 : 6)) * 6.2832, cx = Math.cos(a), cz = Math.sin(a); b.use('chrome', 0xc09a55).bar([cx * 0.04, 2.08, cz * 0.04], [cx * R * 0.6, 2.0, cz * R * 0.6], 0.013, 5).bar([cx * R * 0.6, 2.0, cz * R * 0.6], [cx * R, 2.12, cz * R], 0.013, 5).cyl(cx * R, 2.12, cz * R, 0.035, 0.02, 8); b.use('paint', 0xf0e9d8).cyl(cx * R, 2.14, cz * R, 0.014, 0.09, 6); b.use('lamp', 0xffdca0).ball(cx * R, 2.265, cz * R, 0.026, 0.042, 0.026, 8); }
       b.casts = true;
     });

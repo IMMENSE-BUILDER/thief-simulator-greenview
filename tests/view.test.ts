@@ -28,7 +28,7 @@ describe('camera', () => {
 });
 
 describe('cutaway', () => {
-  const rig = () => { const slots = new Slots(), hs = HOUSES.map((h): HouseSlots => ({ house: h, top: h.stories * STORY_H + 3, roof: slots.alloc(), lowRoof: slots.alloc(), level: [slots.alloc(), slots.alloc()], walls: h.walls.map((wall) => ({ wall, slot: slots.alloc() })), followers: [] })); return { slots, hs, cut: new Cutaway(slots, hs, world.rooms) }; };
+  const rig = () => { const slots = new Slots(), hs = HOUSES.map((h): HouseSlots => ({ house: h, top: h.stories * STORY_H + 3, roof: slots.alloc(), lowRoof: slots.alloc(), level: [slots.alloc(), slots.alloc()], hung: [slots.alloc(), slots.alloc()], walls: h.walls.map((wall) => ({ wall, slot: slots.alloc() })), followers: [] })); return { slots, hs, cut: new Cutaway(slots, hs, world.rooms) }; };
   it.each(TURNS)('lowers every exterior wall facing the camera and keeps the far ones (azimuth %f)', (a) => {
     const { slots, hs, cut } = rig(), cx = Math.sin(a), cz = Math.cos(a);
     for (const h of hs) for (const level of h.house.stories === 2 ? [0, 1] as const : [0] as const) {
@@ -41,6 +41,10 @@ describe('cutaway', () => {
         expect(wallIsLow(w.wall, world.rooms, null, cx, cz)).toBe(toCam);
       }
     }
+  });
+  it('removes hanging lamps with the ceiling above them and brings them back', () => {
+    const { slots, hs, cut } = rig(), h = hs[5], run = (id: typeof h.house.id | null, level: 0 | 1) => { for (let i = 0; i < 240; i++) cut.update(1 / 60, id, level, null, 0.7, 0.7); return h.hung!.map((s) => slots.clip(s)); };
+    expect(run(h.house.id, 1)[1]).toBeLessThan(STORY_H + 1.98); expect(run(h.house.id, 0)[0]).toBeLessThan(1.98); expect(Math.min(...run(null, 0))).toBeGreaterThan(6);
   });
   it('moves clip heights gradually and closes the house again', () => {
     const { slots, hs, cut } = rig(), h = hs[3], room = h.house.rooms[0]; let last = cut.sliceOf(h.house.id), step = 0;
