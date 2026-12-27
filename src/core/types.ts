@@ -228,6 +228,8 @@ export interface GuardDef {
   route: Spot[];
   /** Active hours; may wrap midnight. */
   from: number; to: number;
+  /** How far they can make someone out, m, and the pace of the round, m/s, when not the usual. */
+  sight?: number; pace?: number;
 }
 
 // ---------------------------------------------------------------- house
@@ -540,6 +542,8 @@ export interface Character {
   hold(obj: THREE.Object3D | null): void;
   /** Hold a lit flashlight in the right hand, on top of any pose. */
   setTorch?(on: boolean): void;
+  /** Height under each foot while on a stair, or null on level ground. */
+  setGround?(at: ((x: number, z: number, y: number) => number) | null): void;
   dispose(): void;
 }
 export type CharacterRole = 'thief' | 'resident' | 'guard' | 'police' | 'dog';

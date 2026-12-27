@@ -3,14 +3,15 @@ import type { GameContext } from '../core/context';
 import { makeNoise } from '../core/noise';
 import type { Furniture, House, HouseId, Level, NoiseEvent, NoiseKind, Opening, Spot } from '../core/types';
 import { ITEMS } from '../data/items';
+import { outwardYaw } from '../world/house';
 import { buildRoute, type Route } from './nav';
 import type { Npc } from './npc';
-import { hearing, visibilityOf } from './perception';
+import { NOISE_WEIGHT, hearing, visibilityOf } from './perception';
 import type { PoliceForce } from './police';
 
 export type EvidenceKind = 'door' | 'break' | 'cut' | 'loot' | 'container';
 /** Something out of place that people can notice when they look at it. */
-export interface Evidence { kind: EvidenceKind; houseId: HouseId; id: string; x: number; z: number; level: Level; weight: number; opening?: Opening; noticed: boolean }
+export interface Evidence { kind: EvidenceKind; houseId: HouseId; id: string; x: number; z: number; level: Level; weight: number; /** Furniture-sized: its absence shows from across a room. */ big?: boolean; opening?: Opening; noticed: boolean }
 export interface SearchPoint { spot: Spot; hide: Furniture | null }
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -43,13 +44,26 @@ export class Sim {
       else if (how === 'open' && o.kind !== 'gate') add('door', o.exterior ? 0.45 : 0.2);
       else if (how === 'close') drop(['door']);
     });
-    bus.on('lootTaken', ({ loot: l }) => { if (l.container === null) this.evidence.push({ kind: 'loot', houseId: l.houseId, id: l.id, x: l.x, z: l.z, level: l.level, weight: ITEMS[l.item].heavy ? 0.6 : 0.15 + Math.min(0.55, ITEMS[l.item].value / 3000), noticed: false }); });
+    bus.on('lootTaken', ({ loot: l }) => { if (l.container === null) this.evidence.push({ kind: 'loot', houseId: l.houseId, id: l.id, x: l.x, z: l.z, level: l.level, weight: ITEMS[l.item].heavy ? 0.6 : 0.15 + Math.min(0.55, ITEMS[l.item].value / 3000), big: ITEMS[l.item].heavy, noticed: false }); });
     bus.on('containerOpened', ({ furniture: f }) => { if (f.houseId) this.evidence.push({ kind: 'container', houseId: f.houseId, id: f.id, x: f.x, z: f.z, level: f.level, weight: f.spec.container === 'search' ? 0.12 : 0.65, noticed: false }); });
   }
 
   get player() { return this.ctx.state.player; }
   get dark() { return daylight(this.ctx.state.time) < 0.45; }
+  /** Rooms get gloomy well before the street does, so indoor lamps go on earlier. */
+  get dimIndoors() { return daylight(this.ctx.state.time) < 0.75; }
+  /** Hall lamps that burn from dusk to dawn whoever is up. */
+  readonly nightLamps = new Set(['h103.landing', 'h104.corridor', 'h106.landing']);
+  tendNightLamps() { const on = this.dimIndoors; for (const id of this.nightLamps) { const l = this.ctx.lights.room(id); if (l && l.on !== on && (on || !this.npcs.some((n) => n.lamps.has(id)))) l.on = on; } }
   house(id: HouseId): House { return this.ctx.houses.find((h) => h.id === id)!; }
+
+  private readonly handles = new Map<string, { x: number; z: number }>();
+  /** Where a door's handle is: opposite its hinge, or the middle of a double door. */
+  handle(o: Opening) {
+    let p = this.handles.get(o.id);
+    if (!p) { const yaw = outwardYaw(this.house(o.houseId), o), w = o.width >= 1.4 ? 0.1 : o.width / 2 - 0.1; this.handles.set(o.id, (p = { x: o.x + Math.cos(yaw) * w, z: o.z - Math.sin(yaw) * w })); }
+    return p;
+  }
 
   reset() {
     this.evidence.length = 0; this.suspicion.clear(); this.caughtAt = -99; this.wasHidden = null;
@@ -122,8 +136,12 @@ export class Sim {
       if (n === this.quiet || !n.present || Math.hypot(n.x - e.x, n.z - e.z) >= e.radius) continue;
       if (!e.byPlayer && e.kind !== 'alarm' && e.kind !== 'shout' && e.kind !== 'bark' && e.kind !== 'glass') continue;
       if ((e.kind === 'shout' || e.kind === 'bark') && this.quiet && this.quiet.houseId !== n.houseId) continue;
-      const v = hearing(e.kind, this.ctx.world.soundDistance(e, n), e.radius, n.asleep);
-      if (v > 0) n.hear(e, v);
+      // An alarm rings on: it fetches people once, and officers already know why they came.
+      if (e.kind === 'alarm' && (n.kind === 'police' || n.kind === 'dog' || n.state !== 'routine' || this.now - n.alarmHeard < 45)) continue;
+      // Blows and breaking glass also carry through the structure, whatever doors are shut.
+      const air = this.ctx.world.soundDistance(e, n), d = NOISE_WEIGHT[e.kind] >= 1.5 ? Math.min(air, (Math.hypot(n.x - e.x, n.z - e.z) + Math.abs(n.level - e.level) * 3) * 1.5) : air;
+      const v = hearing(e.kind, d, e.radius, n.asleep);
+      if (v > 0) { n.hear(e, v); if (e.kind === 'alarm' && n.state !== 'routine') n.alarmHeard = this.now; }
     }
   }
 

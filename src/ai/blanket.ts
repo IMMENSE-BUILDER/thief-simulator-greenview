@@ -7,7 +7,7 @@ function geometry() {
   if (geo) return geo;
   const W = 20, L = 26, g = new THREE.PlaneGeometry(1, 1, W, L).rotateX(-Math.PI / 2), p = g.getAttribute('position'), c = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) * 2, v = p.getZ(i) + 0.5, z = -0.5 + v * 1.55, bulge = Math.max(0, 1 - Math.abs(u / 0.98) ** 7), knees = Math.exp(-(((v - 0.55) / 0.16) ** 2)) * 0.05, feet = Math.exp(-(((v - 0.9) / 0.07) ** 2)) * 0.09;
+    const u = p.getX(i) * 2, v = p.getZ(i) + 0.5, z = -0.5 + v * 1.68, bulge = Math.max(0, 1 - Math.abs(u / 0.98) ** 7), knees = Math.exp(-(((v - 0.55) / 0.16) ** 2)) * 0.05, feet = Math.exp(-(((v - 0.88) / 0.09) ** 2)) * 0.17;
     const fold = 0.01 * Math.sin(u * 9 + v * 7) + 0.008 * Math.sin(v * 31 + u * 3), end = Math.min(1, (1 - v) / 0.06, v / 0.02 + 0.5);
     p.setXYZ(i, u * 0.52, 0.04 + (0.33 + knees + feet) * bulge * end + fold * end, z);
     const top = v < 0.13 ? 1.25 : 0.85 + 0.15 * bulge; c.fill(top, i * 3, i * 3 + 3);
