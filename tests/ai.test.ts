@@ -67,6 +67,10 @@ describe('stealth', () => {
     g.run(12, () => { const r = g.world.nearestWalkable(n.x + 2, n.z, 0); if (r) g.put(r.x, r.z); });
     expect(g.log).toContain('policeCalled'); expect(g.state.police.phase).toBe('countdown');
   });
+  it('is not hidden by a flashlight beam that is also in view', () => {
+    const n = g.npc('h101.p0'), p = inFront(n, 2.4);
+    g.put(p.x, p.z, 0, { flashlight: true, yaw: Math.atan2(n.x - p.x, n.z - p.z) }); g.run(4); expect(g.log).toContain('playerSpotted');
+  });
   it('drops the call when the player gets out of sight in time', () => {
     const n = g.npc('h101.p0'), p = inFront(n, 2.4);
     g.put(p.x, p.z); g.run(5, () => { if (g.log.includes('playerSpotted')) g.put(vanish.x, vanish.z); });

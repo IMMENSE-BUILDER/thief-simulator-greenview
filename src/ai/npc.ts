@@ -184,7 +184,7 @@ export abstract class Npc implements NpcView {
     if (!p.flashlight || this.asleep || !this.exposed() || p.hiddenIn || STATE[this.mode] === 'alert' || !this.sim.trespass(this.houseId, this.kind === 'police')) return;
     const x = p.x + Math.sin(p.yaw) * 3.2, z = p.z + Math.cos(p.yaw) * 3.2, d = Math.hypot(x - this.x, z - this.z);
     if (d < 9 && Math.abs(this.bearing({ x, z })) < this.fov / 2 && this.sim.ctx.world.see(this.x, this.z, this.eye, x, z, 0.5, this.level) && this.sim.ctx.world.see(p.x, p.z, 1.1, x, z, 0.5, this.level)) {
-      this.detect = Math.min(0.62, this.detect + dt * 0.55); this.lastKnown = { x: p.x, z: p.z, level: p.level }; this.lastSeen = this.sim.now;
+      this.detect = Math.max(this.detect, Math.min(0.62, this.detect + dt * 0.55)); this.lastKnown = { x: p.x, z: p.z, level: p.level }; this.lastSeen = this.sim.now;
     }
   }
   private lookForEvidence() {
