@@ -96,7 +96,7 @@ export function heist(id: HouseId, who: Player, rnd: () => number, forceHour?: n
     shut: (o) => who.nerve < 0.2 && o.kind !== 'arch' && !o.broken, close: (o) => { o.open = false; doorNoise(); bus.emit('openingChanged', { opening: o, by: 'player', how: 'close' }); },
   });
   /** A patrol close by with a clear view, whether or not it is looking this way yet. */
-  const patrol = () => (who.nerve < 0.2 ? npcs.find((n) => n.present && n.kind === 'guard' && n.level === p.level && flat(n, p) < 8 && world.see(n.x, n.z, n.eye, p.x, p.z, 0.72, n.level)) : undefined);
+  const patrol = () => (who.nerve < 0.2 ? npcs.find((n) => n.present && n.kind === 'guard' && n.level === p.level && flat(n, p) < 11 && world.see(n.x, n.z, n.eye, p.x, p.z, 0.72, n.level)) : undefined);
   const danger = () => !!patrol() || npcs.some((n) => n.present && n.detect > who.nerve && n.state !== 'alert') || npcs.some((n) => n.present && n.state !== 'routine' && who.nerve < 0.2 && n.level === p.level && flat(n, p) < 9);
   /** Someone's drawn vision cone, or a camera's, lies across this spot. */
   const watched = (x: number, z: number) =>
@@ -178,7 +178,8 @@ export function heist(id: HouseId, who: Player, rnd: () => number, forceHour?: n
   waysIn.sort((a, b) => (who.nerve < 0.2 ? eyes(a) + loud(a) - eyes(b) - loud(b) : flat(a, van) - flat(b, van) + (who.crowbar ? 0 : 6 * (loud(a) - loud(b)))));
 
   // With the grounds dark, the best way in is the nearest one nobody is near.
-  const approach = () => waysIn.sort((a, b) => eyes(a) * 0.6 + loud(a) * 2 + flat(a, p) * 0.5 - eyes(b) * 0.6 - loud(b) * 2 - flat(b, p) * 0.5);
+  const awkward = (o: Opening) => eyes(o) * 0.6 + loud(o) * 2 + flat(o, p) * 0.3 + (house.alarm && state.houses[id].alarmArmed ? flat(o, house.alarm) * 1.6 : 0);
+  const approach = () => waysIn.sort((a, b) => awkward(a) - awkward(b));
   const wired = (l: Loot) => house.lasers.some((z) => z.level === l.level && ctx.lights.powered(id, z.power) && flat({ x: (z.x0 + z.x1) / 2, z: (z.z0 + z.z1) / 2 }, l) < 5.5);
   const work = () => {
     if (house.guards.some((g) => g.kind === 'dog') && who.tools) waysIn.sort((a, b) => b.z * side * -1 - a.z * side * -1);

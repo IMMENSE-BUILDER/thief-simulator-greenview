@@ -33,7 +33,7 @@ export function visibilityOf(e: Exposure): number {
 }
 
 /** Distance at which someone with the given eyesight can start to notice the player. Drawn vision cones use the same number. */
-export const sightReach = (range: number, visibility: number) => range * (0.3 + 0.7 * Math.sqrt(clamp(visibility)));
+export const sightReach = (range: number, visibility: number) => range * (0.2 + 0.8 * Math.sqrt(clamp(visibility)));
 
 export interface SightInput {
   distance: number;

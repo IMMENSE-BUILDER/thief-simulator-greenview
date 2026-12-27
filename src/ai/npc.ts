@@ -30,6 +30,7 @@ export abstract class Npc implements NpcView {
   detect = 0;
   sees = false;
   lastSeen = -99;
+  alarmHeard = -99;
   lastKnown: Spot | null = null;
   knowsHide: string | null = null;
   headYaw = 0;
@@ -325,7 +326,7 @@ export abstract class Npc implements NpcView {
   abstract reset(): void;
   protected clear() {
     this.keepLit(null); this.remarkUntil = -1;
-    this.mode = 'routine'; this.detect = 0; this.heard = 0; this.sees = false; this.lastSeen = -99; this.lastKnown = null; this.knowsHide = null; this.focus = null; this.inspecting = null; this.plan = []; this.goal = null; this.pending = false;
+    this.mode = 'routine'; this.detect = 0; this.heard = 0; this.sees = false; this.lastSeen = this.alarmHeard = -99; this.lastKnown = null; this.knowsHide = null; this.focus = null; this.inspecting = null; this.plan = []; this.goal = null; this.pending = false;
     this.seat = null; this.seatT = 0; this.asleep = false; this.nerves = 0; this.calling = 0; this.torch = false; this.timer = 0; this.headYaw = 0; this.ox = this.oz = 0; this.mover.stop();
   }
   /** Pose for standing still, when nothing more specific applies. */

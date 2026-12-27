@@ -53,7 +53,7 @@ export class Sim {
   /** Rooms get gloomy well before the street does, so indoor lamps go on earlier. */
   get dimIndoors() { return daylight(this.ctx.state.time) < 0.75; }
   /** Hall lamps that burn from dusk to dawn whoever is up. */
-  readonly nightLamps = new Set(['h103.landing', 'h104.corridor', 'h106.hall']);
+  readonly nightLamps = new Set(['h103.landing', 'h104.corridor', 'h106.landing']);
   tendNightLamps() { const on = this.dimIndoors; for (const id of this.nightLamps) { const l = this.ctx.lights.room(id); if (l && l.on !== on && (on || !this.npcs.some((n) => n.lamps.has(id)))) l.on = on; } }
   house(id: HouseId): House { return this.ctx.houses.find((h) => h.id === id)!; }
 
@@ -136,10 +136,12 @@ export class Sim {
       if (n === this.quiet || !n.present || Math.hypot(n.x - e.x, n.z - e.z) >= e.radius) continue;
       if (!e.byPlayer && e.kind !== 'alarm' && e.kind !== 'shout' && e.kind !== 'bark' && e.kind !== 'glass') continue;
       if ((e.kind === 'shout' || e.kind === 'bark') && this.quiet && this.quiet.houseId !== n.houseId) continue;
+      // An alarm rings on: it fetches people once, and officers already know why they came.
+      if (e.kind === 'alarm' && (n.kind === 'police' || n.kind === 'dog' || n.state !== 'routine' || this.now - n.alarmHeard < 45)) continue;
       // Blows and breaking glass also carry through the structure, whatever doors are shut.
       const air = this.ctx.world.soundDistance(e, n), d = NOISE_WEIGHT[e.kind] >= 1.5 ? Math.min(air, (Math.hypot(n.x - e.x, n.z - e.z) + Math.abs(n.level - e.level) * 3) * 1.5) : air;
       const v = hearing(e.kind, d, e.radius, n.asleep);
-      if (v > 0) n.hear(e, v);
+      if (v > 0) { if (e.kind === 'alarm') n.alarmHeard = this.now; n.hear(e, v); }
     }
   }
 
