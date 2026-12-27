@@ -109,7 +109,7 @@ describe('security', () => {
     const g = rig(1), c = g.ai.cctv.find((k) => k.def.houseId === 'h103')!;
     g.ai.jamCamera(c.def.id, 5); g.run(1); expect(c.active).toBe(false); g.run(5); expect(c.active).toBe(true);
     g.state.houses.h103.powerOff.main = 6; g.bus.emit('powerChanged', { houseId: 'h103', power: 'main', on: false }); g.run(1); expect(c.active).toBe(false); g.run(7); expect(c.active).toBe(true);
-    const d = c.def; g.put(d.x + Math.sin(d.yaw) * 5, d.z + Math.cos(d.yaw) * 5); g.run(12); expect(g.log).toContain('policeCalled');
+    const d = c.def; g.put(d.x + Math.sin(d.yaw) * 5, d.z + Math.cos(d.yaw) * 5); g.run(12); expect(g.log.filter((k) => k === 'policeCalled').length).toBe(1);
   });
   it('lets a crouched player under a raised laser only', () => {
     const g = rig(1), l = houseById.h105.lasers[1], seen: boolean[] = [];

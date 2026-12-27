@@ -53,6 +53,8 @@ function cameraGeometry() {
 class Camera implements CctvView {
   active = true; jammedFor = 0; detecting = 0;
   private jamTotal = 1;
+  /** Seconds the player must stay out of view before the camera reports a new sighting. */
+  private reported = 0;
   private readonly group = new THREE.Group(); private readonly head = new THREE.Group();
   private readonly led = new THREE.MeshBasicMaterial();
   private readonly cone: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -85,7 +87,7 @@ class Camera implements CctvView {
     const u = Math.min(STEPS - 0.001, Math.max(0, ((angleDiff(yaw, d.yaw) + this.half) / (this.half * 2)) * STEPS)), i = Math.floor(u);
     return this.table[i] + (this.table[i + 1] - this.table[i]) * (u - i);
   }
-  reset() { this.jammedFor = 0; this.detecting = 0; this.yaw = this.def.yaw; }
+  reset() { this.jammedFor = 0; this.reported = 0; this.detecting = 0; this.yaw = this.def.yaw; }
   setJam(s: number) { this.jammedFor = s; this.jamTotal = s; this.detecting = 0; }
   step(dt: number) {
     const { sim, def: d } = this, { state, world, lights } = sim.ctx, p = state.player;
@@ -98,11 +100,15 @@ class Camera implements CctvView {
       const lot = world.lotAt(p.x, p.z);
       seen = (lot?.id === d.houseId || !!state.carry) && world.see(d.x + Math.sin(d.yaw) * 0.15, d.z + Math.cos(d.yaw) * 0.15, Math.min(this.floorY, 2.6), p.x, p.z, p.crouch ? 0.75 : 1.4, d.level) && p.visibility > 0.045;
     }
+    if (!seen) this.reported = Math.max(0, this.reported - dt);
     if (seen) this.detecting = Math.min(1, this.detecting + dt * (0.34 + 0.75 * Math.sqrt(p.visibility)) * (1.25 - 0.5 * (gap / d.range))); else this.detecting = Math.max(0, this.detecting - dt * 0.4);
     // The head stops sweeping and follows once something catches its eye.
     const sweep = d.yaw + Math.sin(sim.now * ((Math.PI * 2) / d.period) + d.x) * d.sweep, want = seen && this.detecting > 0.12 ? d.yaw + Math.max(-d.sweep - 0.3, Math.min(d.sweep + 0.3, angleDiff(to, d.yaw))) : sweep;
     this.yaw += angleDiff(want, this.yaw) * (1 - Math.exp(-dt * 4));
-    if (this.detecting >= 1) { this.detecting = 0.55; sim.spotted({ name: 'CCTV' }, d.houseId); sim.police.call(d.houseId, 'CCTV picked up an intruder', { x: p.x, z: p.z, level: p.level }); }
+    if (this.detecting >= 1) { this.detecting = 0.55; const at = { x: p.x, z: p.z, level: p.level };
+      if (this.reported > 0 && state.police.phase !== 'none') state.police.lastKnown = at; else { sim.spotted({ name: 'CCTV' }, d.houseId); sim.police.call(d.houseId, 'CCTV picked up an intruder', at); }
+      this.reported = 8;
+    }
   }
   animate(near: boolean) {
     this.head.rotation.y = this.yaw; this.head.rotation.x = this.active ? 0.34 : 0.75;
