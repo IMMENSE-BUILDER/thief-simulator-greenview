@@ -62,6 +62,18 @@ describe('guidance', () => {
     for (const i of state.stash) i.run = { ...run, forced: false };
     expect(targetHouse(state)).toBe('h101');
   });
+  it('goes home to deliver only when the haul holds something a contract needs', () => {
+    const { ctx, state } = setup(), run = { id: 1, alarm: false, seen: false, hot: false, forced: false, hour: 23 };
+    const goods = (['usb_drive', 'laptop'] as const).map((item) => ({ uid: item, item, lootId: null, houseId: 'h102' as const }));
+    state.contractsActive = ['nightshift'];
+    state.backpack = goods;
+    expect(objective(ctx).text).toContain('to deliver');
+    expect(guide(ctx)?.label).toBe('Van');
+    state.stash = goods.map((i) => ({ ...i, run }));
+    state.backpack = [{ uid: 'x', item: 'watch_vintage', lootId: null, houseId: 'h101' }];
+    expect(objective(ctx).text).not.toContain('to deliver');
+    expect(guide(ctx)?.label).toContain('101');
+  });
   it('sends a full load to the van, then to the gate', () => {
     const { ctx, state, pack } = setup();
     pack.slots = 8;

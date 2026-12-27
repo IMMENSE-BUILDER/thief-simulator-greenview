@@ -99,8 +99,8 @@ function focusHouse(ctx: GoalCtx, lot: HouseId | null): HouseId | null {
   if (lot && (!s.houses[lot].completed || activeContracts(s).some((c) => c.houseId === lot && nextWant(c, s) !== null))) return lot;
   return targetHouse(s) ?? lot;
 }
-/** Every accepted contract has its goods in hand. */
-const delivering = (s: GameState) => { const list = activeContracts(s); return !s.target && list.length > 0 && inHand(s).length > 0 && list.every((c) => nextWant(c, s) === null); };
+/** Every accepted contract has its goods, and some of them are in hand rather than already stashed. */
+const delivering = (s: GameState) => { const list = activeContracts(s); return !s.target && list.every((c) => nextWant(c, s) === null) && list.some((c) => !matchContract(c, s.stash).ready); };
 export function objective(ctx: GoalCtx): Objective {
   const s = ctx.state, p = s.player, pol = s.police, say = (text: string, tone: Objective['tone'] = 'normal') => ({ text, tone });
   if (pol.phase === 'countdown') return say('Get out before the police arrive', 'danger');
