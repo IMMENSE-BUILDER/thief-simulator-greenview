@@ -68,9 +68,10 @@ export function createEconomy(ctx: GameContext): Economy {
     ctx.ai.reset(); ctx.heist.reset();
     setMode('playing');
   };
-  /** Everything on the player or in a vehicle. */
+  const carried = () => [...s.backpack, ...(s.carry ? [s.carry] : []), ...Object.values(s.vehicles).flatMap((v) => v.trunk)];
+  /** Everything on the player or in a vehicle, and the sports car itself when it is being driven. */
   const haul = () => {
-    const all = [...s.backpack, ...(s.carry ? [s.carry] : []), ...Object.values(s.vehicles).flatMap((v) => v.trunk)];
+    const all = carried();
     if (s.player.vehicle === 'sports' && !all.some((i) => i.item === 'sports_car')) all.push({ uid: `sports-${s.time.toFixed(0)}`, item: 'sports_car', lootId: 'sports_car', houseId: 'h106' });
     // Driven out rather than carried, so it has no loot spot; give it one id everywhere.
     for (const i of all) if (i.item === 'sports_car') i.lootId ??= 'sports_car';
@@ -194,7 +195,7 @@ export function createEconomy(ctx: GameContext): Economy {
     continueGame() {
       summary = null;
       // Quitting to the title mid-run leaves the goods in hand; the save already counts them as still in the house.
-      returnToOwner(s, [...haul(), ...s.dropped.map((d) => d.item)]);
+      returnToOwner(s, [...carried(), ...s.dropped.map((d) => d.item)]);
       clearHands();
       if (s.houses.h106.completed && !s.ending) endingDue = true;
       setMode('hideout');

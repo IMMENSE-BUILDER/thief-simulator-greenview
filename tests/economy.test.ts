@@ -236,6 +236,15 @@ describe('goods that must not be lost', () => {
     expect(HOUSES.find((h) => h.id === 'h106')!.loot.find((l) => l.id === egg.lootId)!.taken).toBe(false);
     expect(g.state.backpack).toEqual([]);
   });
+  it('does not bring back a banked sports car when continuing from the title screen', () => {
+    const g = setup();
+    g.state.player.vehicle = 'sports'; g.eco.enterHideout(false);
+    expect(g.state.stash.some((i) => i.item === 'sports_car')).toBe(true);
+    g.state.mode = 'title'; g.eco.continueGame();
+    g.state.stash = []; g.eco.leaveHideout();
+    expect(g.state.houses.h106.lootTaken).toContain('sports_car');
+    expect(g.state.vehicles.sports.available).toBe(false);
+  });
   it('keeps the sports car for its contract before that contract opens', () => {
     const g = setup(), car: HeldItem = { uid: 'car', item: 'sports_car', lootId: 'sports_car', houseId: 'h106' };
     expect(wantedBy(g.state, car)?.id).toBe('rossa');
