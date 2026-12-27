@@ -54,7 +54,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
     const key = found?.id ?? 'self';
     if (press) {
       const a = action; if (!a || press.id !== key) { endHold(); return; }
-      if (!input.down(press.key)) { const tap = press.tap; endHold(); if (tap) a.run(); look(); return; }
+      if (!input.down(press.key)) { const tap = press.tap, short = !tap && !press.alt && press.t < 0.3; endHold(); if (tap) a.run(); else if (short) ctx.ui.toast(`Hold to ${a.label[0].toLowerCase()}${a.label.slice(1)}`); look(); return; }
       press.t += dt;
       if (press.tap && press.t > TAP) { if (a.blocked && !a.alt) { endHold(); return; } press.tap = false; press.t = 0; press.alt = true; state.player.busy = true; ctx.thief?.setPose('pick', 0); }
       if (!press.tap) { const job = press.alt ? a.alt! : { hold: a.hold!, tick: a.tick, run: a.run }; if (!job) { endHold(); return; } job.tick?.(dt); progress = Math.min(1, press.t / job.hold); if (progress >= 1) { endHold(); job.run(); look(); } }

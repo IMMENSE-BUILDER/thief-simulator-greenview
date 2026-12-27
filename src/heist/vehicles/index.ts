@@ -7,7 +7,8 @@ import { ITEMS } from '../../data/items';
 import type { HouseId, LightSource, VehicleState } from '../../core/types';
 import type { LootView } from '../loot';
 import { NOISE } from '../rules';
-import { buildSports, buildVan, type VehicleModel } from './models';
+import { buildSports, buildVan, coachMaterial, contactShadow, heistMaterial, type VehicleModel } from './models';
+import { createReflections } from '../props/reflections';
 import { packBay } from './packing';
 import { BODY_POINT, collide, drive, pushFromBody, restingMotion, SPECS, type DriveInput, type Motion } from './physics';
 
@@ -32,14 +33,14 @@ const LAMP_R = 0.16;
 
 export function createVehicles(ctx: GameContext, loot: LootView, onGate: (id: string) => void): Vehicles {
   const { state, input, world, view, audio } = ctx;
-  const mk = (id: string, model: VehicleModel): Rig => { const s = state.vehicles[id]; view.add(model.group, 0, null); model.group.name = id; return { id, model, motion: restingMotion(s.x, s.z, s.yaw), house: null, doors: 0, load: new Map(), loadKey: '', pitch: 0, roll: 0, vPitch: 0, vRoll: 0, lastSpeed: 0, spin: 0, throttle: 0, braking: false, shown: true }; };
+  const mk = (id: string, model: VehicleModel): Rig => { const s = state.vehicles[id]; model.group.add(contactShadow(SPECS[s.kind].halfW * 2, SPECS[s.kind].halfL * 2)); view.add(model.group, 0, null); model.group.name = id; return { id, model, motion: restingMotion(s.x, s.z, s.yaw), house: null, doors: 0, load: new Map(), loadKey: '', pitch: 0, roll: 0, vPitch: 0, vRoll: 0, lastSpeed: 0, spin: 0, throttle: 0, braking: false, shown: true }; };
   const rigs: Record<string, Rig> = { van: mk('van', buildVan()), sports: mk('sports', buildSports()) };
 
   // One real headlight and one cargo light serve both vehicles; intensity, not visibility, switches them so shaders never recompile.
   const head = new THREE.SpotLight(0xffe9c8, 0, 24, 0.62, 0.75, 1.25), dome = new THREE.PointLight(0xffd9a0, 0, 5.5, 1.6); head.castShadow = false; ctx.scene.add(head, head.target, dome);
   const lit = [6.5, 12].map((_, i): LightSource => ctx.lights.add({ id: `vehicle.beam${i}`, kind: 'vehicle', houseId: null, roomId: null, level: 0, x: 0, y: 0.9, z: 0, radius: i ? 6 : 5, intensity: i ? 0.55 : 0.85, color: 0xffe9c8, on: false, power: null }));
   const out = { x: 0, z: 0 }, idle: DriveInput = { throttle: 0, steer: 0, handbrake: false }, drivePad: DriveInput = { throttle: 0, steer: 0, handbrake: false };
-  const pending = new Map<string, THREE.Vector3>();
+  const pending = new Map<string, THREE.Vector3>(), sky = createReflections(ctx.renderer), paint = coachMaterial(), goods = heistMaterial(); goods.envMap = sky.night; goods.envMapIntensity = 0.55; paint.envMap = sky.night;
   let noiseT = 0, hornT = 0, warned = 0, leaving = false, headlights = true, current: Rig | null = null;
 
   const resolve = (x: number, z: number, r: number, o: { x: number; z: number }) => {
@@ -145,6 +146,7 @@ export function createVehicles(ctx: GameContext, loot: LootView, onGate: (id: st
         else { if (Math.abs(r.motion.x - v.x) + Math.abs(r.motion.z - v.z) > 0.001) { Object.assign(r.motion, restingMotion(v.x, v.z, v.yaw)); r.lastSpeed = 0; } drive(r.motion, SPECS[v.kind], idle, 0); }
         syncLoad(r, v); animate(r, v, dt);
       }
+      const sun = daylight(state.time), map = sun > 0.35 ? sky.day : sky.night; if (paint.envMap !== map) paint.envMap = map; paint.envMapIntensity = sun > 0.35 ? 0.35 + sun * 0.5 : 1.1;
       const r = current, on = !!r && headlights && daylight(state.time) < 0.55;
       if (r && on) {
         const s = Math.sin(r.motion.yaw), c = Math.cos(r.motion.yaw), z = r.model.headZ - 0.1; head.position.set(r.motion.x + s * z, r.model.headY + 0.35, r.motion.z + c * z); head.target.position.set(r.motion.x + s * (z + 9), 0, r.motion.z + c * (z + 9));

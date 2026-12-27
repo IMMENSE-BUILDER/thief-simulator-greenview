@@ -84,7 +84,7 @@ export function createActions(ctx: GameContext, loot: LootView, runner: Runner, 
     const wait = locked(o.id); if (wait && (v.method === 'pick' || v.method === 'hack')) return { label: v.method === 'pick' ? `Pick ${what} lock` : 'Hack keypad', blocked: v.method === 'pick' ? `Clearing the jammed pick: ${wait} s` : `Keypad locked: ${wait} s`, run() {} };
     switch (v.method) {
       case 'free': return { label: `Open ${what}`, run: () => setOpen(o, true) };
-      case 'latch': return { label: `Unlock ${what}`, hold: METHODS.latch.hold, run: () => { sfx('door_locked', o, 0.6); unlock(o); setOpen(o, true); } };
+      case 'latch': return { label: `Unlatch and open ${what}`, run: () => { sfx('door_locked', o, 0.6); unlock(o); setOpen(o, true); } };
       case 'keycard': return { label: 'Swipe keycard', run: () => { sfx('hack_done', o); unlock(o); setOpen(o, true); } };
       case 'pick': return { label: `Pick ${what} lock`, run: () => { face(o.x, o.z); pick(o); } };
       case 'hack': return { label: 'Hack keypad', run: () => { face(o.x, o.z); hackOpening(o); } };

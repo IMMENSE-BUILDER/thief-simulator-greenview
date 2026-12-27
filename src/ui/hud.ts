@@ -108,10 +108,10 @@ export function createHud(ctx: GameContext, root: HTMLElement, host: HudHost) {
     const pk = ctx.heist.pack, load = pk.maxWeight ? pk.weight / pk.maxWeight : 0;
     c.packText.text(`${kg(pk.weight)} / ${pk.maxWeight} kg`); c.packBar.css('--v', Math.min(1, load).toFixed(3)); c.packSlots.text(load > 0.75 ? 'Slowed' : `${pk.slots} / ${pk.maxSlots} slots`); c.pack.on('over', load > 0.75);
 
-    const v = s.player.vehicle === 'sports' ? s.vehicles.sports : s.vehicles.van, cap = ctx.heist.trunkCapacity(v.id), used = v.trunk.reduce((n, i) => n + Math.max(1, ITEMS[i.item].slots), 0);
+    const v = s.player.vehicle === 'sports' ? s.vehicles.sports : s.vehicles.van, cap = ctx.heist.trunkCapacity(v.id), used = v.trunk.reduce((n, i) => n + ITEMS[i.item].slots, 0), small = v.trunk.reduce((n, i) => n + +!ITEMS[i.item].heavy, 0);
     nearTrunk = !!s.carry || (Math.hypot(v.x - s.player.x, v.z - s.player.z) < 6 && !s.player.vehicle);
-    c.trunkName.text(v.kind === 'van' ? 'Van trunk' : 'Boot'); c.trunkCount.text(`${used} / ${cap}`); c.trunk.on('open', nearTrunk);
-    if (nearTrunk) c.trunkGrid.html([...v.trunk.map((i) => `<span class="filled" style="grid-column:span ${Math.min(3, Math.max(1, ITEMS[i.item].slots))}" title="${ITEMS[i.item].name}">${itemIcon(i.item)}</span>`), ...Array.from({ length: Math.max(0, cap - used) }, () => '<span></span>')].join(''));
+    c.trunkName.text(v.kind === 'van' ? 'Van trunk' : 'Boot'); c.trunkCount.text(small ? `${used} / ${cap}  +${small} small` : `${used} / ${cap}`); c.trunk.on('open', nearTrunk);
+    if (nearTrunk) c.trunkGrid.html([...v.trunk.filter((i) => ITEMS[i.item].heavy).map((i) => `<span class="filled" style="grid-column:span ${Math.min(3, Math.max(1, ITEMS[i.item].slots))}" title="${ITEMS[i.item].name}">${itemIcon(i.item)}</span>`), ...Array.from({ length: Math.max(0, cap - used) }, () => '<span></span>')].join(''));
   };
 
   const prompt = () => {
