@@ -33,7 +33,7 @@ export class CameraRig {
 
   update(dt: number, s: { x: number; y: number; z: number; vx: number; vz: number; driving: boolean }, aspect: number) {
     this.t += dt; this.azimuth = approach(this.azimuth, this.target, 9, 0.25, dt); if (Math.abs(turn(this.azimuth, this.target)) < 1e-4) this.azimuth = this.target;
-    const want = s.driving ? Math.max(this.wantZoom, 14) : this.look ? Math.max(this.wantZoom, 11.5) : this.wantZoom; this.zoom = approach(this.zoom, want, 8, 0.05, dt);
+    const want = s.driving ? Math.max(this.wantZoom, 13.5 + Math.min(4, Math.hypot(s.vx, s.vz) * 0.36)) : this.look ? Math.max(this.wantZoom, 11.5) : this.wantZoom; this.zoom = approach(this.zoom, want, s.driving ? 2.2 : 8, 0.05, dt);
     const k = 1 - Math.exp(-dt * (this.look ? 5 : 7)); this.lx += ((this.look?.x ?? 0) - this.lx) * k; this.lz += ((this.look?.z ?? 0) - this.lz) * k;
     const lk = 1 - Math.exp(-dt * 1.8), gain = s.driving ? 0.75 : 0.28; this.lead.x += (s.vx * gain - this.lead.x) * lk; this.lead.z += (s.vz * gain - this.lead.z) * lk;
     const tx = s.x + this.lead.x, tz = s.z + this.lead.z, ty = s.y, jump = Math.hypot(tx - this.focus.x, tz - this.focus.z) > 25;

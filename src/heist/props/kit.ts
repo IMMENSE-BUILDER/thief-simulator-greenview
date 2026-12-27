@@ -65,7 +65,7 @@ export class Kit {
 }
 
 /** Standard material that reads roughness, metalness and glow from the `aPbr` attribute. */
-export function pbrMaterial(map: THREE.Texture | null, side: THREE.Side = THREE.FrontSide): THREE.MeshStandardMaterial {
+export function pbrMaterial(map: THREE.Texture | null, side: THREE.Side = THREE.FrontSide, dirt = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, side });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aPbr; varying vec3 vPbr;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr;');
@@ -73,7 +73,19 @@ export function pbrMaterial(map: THREE.Texture | null, side: THREE.Side = THREE.
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPbr.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPbr.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vPbr.z;');
+    if (dirt) {
+      sh.vertexShader = sh.vertexShader.replace('varying vec3 vPbr;', 'varying vec3 vPbr; varying vec3 vBody;').replace('vPbr = aPbr;', 'vPbr = aPbr; vBody = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vPbr;', `varying vec3 vPbr; varying vec3 vBody;
+        float grit(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 a = vec4(0.0, 57.0, 113.0, 170.0) + dot(i, vec3(1.0, 57.0, 113.0));
+          vec4 lo = fract(sin(a) * 43758.5453), hi = fract(sin(a + 1.0) * 43758.5453), x = mix(lo, hi, f.x); vec2 y = mix(x.xz, x.yw, f.y); return mix(y.x, y.y, f.z); }`)
+        // Road film rises from the sills in streaks; the roof and bonnet only keep a little dust.
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float film = grit(vec3(vBody.x * 5.0, vBody.y * 2.2, vBody.z * 5.0)) * 0.6 + grit(vBody * 23.0) * 0.4;
+          float grime = smoothstep(0.95, 0.12, vBody.y + (film - 0.5) * 0.55) * (0.35 + film * 0.5) + film * film * 0.08;
+          grime *= 1.0 - vPbr.z; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.08, 0.062), grime * 0.62);`)
+        .replace('float roughnessFactor = vPbr.x;', 'float roughnessFactor = mix(vPbr.x, 0.92, clamp(grime * 0.8, 0.0, 1.0));');
+    }
   };
-  m.customProgramCacheKey = () => 'heist-pbr';
+  m.customProgramCacheKey = () => (dirt ? 'heist-pbr-dirt' : 'heist-pbr');
   return m;
 }

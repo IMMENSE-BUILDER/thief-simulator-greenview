@@ -72,7 +72,7 @@ export class GlassCutModel {
   readonly done = new Uint8Array(CUT.bins);
   readonly band: number;
   count = 0; integrity = 1; finished = false; shattered = false; /** Last deviation from the line, in circle radii. */ off = 0; fast = false;
-  private last: number | null = null; private stage = 0; private scratch = 0;
+  private last: number | null = null; private stage = 0; private scratch = 0; private rate = 0;
   constructor(tier: number) { this.band = CUT.band[clamp(tier, 1, 3)]; }
   get progress() { return this.count / CUT.bins; }
   /** x, y in circle radii from the centre of the cut. */
@@ -80,11 +80,12 @@ export class GlassCutModel {
     if (this.finished || this.shattered) return;
     const r = Math.hypot(x, y), a = Math.atan2(y, x);
     this.off = r - 1; this.fast = false;
-    if (!down) { this.last = null; return; }
+    if (!down) { this.last = null; this.rate = 0; return; }
     const dev = Math.abs(this.off);
     let turn = 0;
     if (this.last !== null) turn = Math.atan2(Math.sin(a - this.last), Math.cos(a - this.last));
-    const rate = dt > 0 ? Math.abs(turn) / dt : 0;
+    // Averaged over about a tenth of a second: a mouse may report less often than the game draws.
+    this.rate += ((dt > 0 ? Math.abs(turn) / dt : 0) - this.rate) * (1 - Math.exp(-dt * 9)); const rate = this.rate;
     let harm = 0;
     if (dev > this.band) harm = 0.35 + (dev - this.band) * 3.2;
     else if (rate > CUT.maxTurn) { harm = 0.3 + (rate - CUT.maxTurn) * 0.35; this.fast = true; }
