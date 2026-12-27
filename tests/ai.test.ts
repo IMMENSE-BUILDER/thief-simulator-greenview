@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SPECS, collide, drive, pushFromBody, restingMotion } from '../src/heist/vehicles/physics';
 import { createAi } from '../src/ai';
+import { Cruiser } from '../src/ai/cruiser';
 import type { Npc } from '../src/ai/npc';
 import { createCharacter } from '../src/characters';
 import type { GameContext } from '../src/core/context';
@@ -130,6 +131,13 @@ describe('household and guards', () => {
 });
 
 describe('security', () => {
+  it('still draws a guard who first heard the alarm too faintly to act', () => {
+    const g = rig(2), n = g.npc('h105.g0');
+    const ring = (radius: number) => makeNoise(g.ctx, 'alarm', n.x + 0.5, n.z, n.level, radius, false), heard = () => (n as unknown as { heard: number }).heard;
+    ring(0.6); expect([n.state, heard() > 0]).toEqual(['routine', true]);
+    for (let k = 0; k < 4 && n.state === 'routine'; k++) { ring(30); g.run(0.5); }
+    expect(n.state).not.toBe('routine');
+  });
   it('trips an entry alarm unless it is disarmed first', () => {
     for (const disarm of [false, true]) {
       const g = rig(1), door = houseById.h103.openings.find((o) => o.kind === 'door' && o.exterior)!, s = g.state.houses.h103;
@@ -211,5 +219,16 @@ describe('police', () => {
       it(`gets by a van standing at z ${z}`, () => { const r = meet(z, 0, 80); expect(r.arrived).toBeGreaterThanOrEqual(2); expect(r.worst).toBeLessThan(0.15); });
       it(`makes way for a van pressing on at z ${z}`, () => { const r = meet(z, 0.5, 80); expect([r.passed, r.m.x > 80]).toEqual([true, true]); expect(r.worst).toBeLessThan(0.3); });
     }
+    it('always comes to rest by a van at any angle, whichever side of it the stop is on', () => {
+      const out = { x: 0, z: 0 }, stuck: string[] = [];
+      for (const dir of [-1, 1]) for (const goal of [3, 6, 14, 40]) for (const z of [-1.6, -0.8, 0, 0.8, 1.6]) for (const yaw of [0, 0.4, 0.8, 1.57, 2.4]) {
+        const c = new Cruiser(), van = { x: 30, z, yaw, r: 1.15, stop: true }; let worst = 0;
+        c.place(30 - dir * 32, dir * 1.85, (dir * Math.PI) / 2);
+        c.drive([{ x: 30 + dir * goal, z: dir * 1.85 }, { x: 30 + dir * (goal + 9), z: dir * 1.85 }], (dir * Math.PI) / 2, true);
+        for (let k = 0; k < 80 * 30 && !c.arrived; k++) { c.step(1 / 30, [van]); for (const j of [-1.4, 0, 1.4]) { const x = 30 + Math.sin(yaw) * j, q = z + Math.cos(yaw) * j; if (pushFromBody(c, SPECS.sports, x, q, 0.8, out)) worst = Math.max(worst, Math.hypot(out.x - x, out.z - q)); } }
+        if (!c.arrived || worst > 0.15) stuck.push(`${dir} ${goal} ${z} ${yaw}`);
+      }
+      expect(stuck).toEqual([]);
+    });
   });
 });

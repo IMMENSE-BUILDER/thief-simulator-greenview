@@ -175,7 +175,7 @@ export class PoliceForce {
     for (let i = this.queue.length - 1; i >= 0; i--) {
       const q = this.queue[i];
       if ((q.delay -= dt) > 0) continue;
-      q.car.place(q.from[0].x, q.from[0].z, -Math.PI / 2); q.car.speed = 12; q.car.siren = true; q.car.drive(q.to, q.yaw); this.queue.splice(i, 1);
+      q.car.place(q.from[0].x, q.from[0].z, -Math.PI / 2); q.car.speed = 12; q.car.siren = true; q.car.drive(q.to, q.yaw, !this.blockCars.includes(q.car)); this.queue.splice(i, 1);
     }
     const blockers: Blocker[] = [];
     for (const v of Object.values(state.vehicles)) if (v.available && world.onRoad(v.x, v.z, 1)) blockers.push({ x: v.x, z: v.z, yaw: v.yaw, r: 1.15, stop: Math.abs(v.speed) > 1 || state.player.vehicle === v.id && Math.abs(v.z) < 2 });

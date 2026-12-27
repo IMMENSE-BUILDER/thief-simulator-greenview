@@ -118,8 +118,14 @@ export class Cruiser {
   /** Seconds spent nose to nose with a stopped vehicle. */
   private held = 0;
   /** Giving way: reverse to the kerb on `side`, then go past along it. */
-  private yielding: { side: number; back: boolean; t: number; still: number } | null = null;
-  drive(path: Waypoint[], finalYaw: number | null = null) { this.path = path; this.finalYaw = finalYaw; this.doorsOpen = false; this.backing = false; this.held = 0; this.yielding = null; }
+  private yielding: { side: number; dir: number; back: boolean; t: number; still: number } | null = null;
+  /** The vehicle that refused the last move. */
+  private against: Blocker | null = null;
+  /** Best distance to the goal so far, and seconds since it last improved. */
+  private best = Infinity; private idle = 0;
+  /** May park short of, or beyond, the last waypoint when the way there is blocked. */
+  private stopShort = false;
+  drive(path: Waypoint[], finalYaw: number | null = null, stopShort = false) { this.stopShort = stopShort; this.best = Infinity; this.idle = 0; this.against = null; this.path = path; this.finalYaw = finalYaw; this.doorsOpen = false; this.backing = false; this.held = 0; this.yielding = null; }
   get arrived() { return !this.path.length && Math.abs(this.speed) < 0.1; }
   /** Car-local point in world space. */
   at(x: number, z: number) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return { x: this.x + x * c + z * s, z: this.z - x * s + z * c }; }
@@ -131,17 +137,20 @@ export class Cruiser {
     for (const i of ALONG) for (const j of ALONG) deep = Math.max(deep, 2.12 - Math.hypot(x + s * i - b.x - bs * j * 1.2, z + c * i - b.z - bc * j * 1.2));
     return deep;
   }
+  private park() { this.path = []; this.finalYaw = this.yaw; this.yielding = null; }
   /** Move, unless that would push further into a vehicle. */
   private advance(dt: number, yaw: number, blockers: readonly Blocker[]) {
     const x = this.x + Math.sin(yaw) * this.speed * dt, z = this.z + Math.cos(yaw) * this.speed * dt;
-    for (const b of blockers) if (b.yaw !== undefined && (b.stop || this.yielding)) { const d = this.depth(x, z, yaw, b); if (d > 0 && d > this.depth(this.x, this.z, this.yaw, b) + 1e-6) { this.speed = 0; return false; } }
+    this.against = null;
+    for (const b of blockers) if (b.yaw !== undefined && (b.stop || this.yielding)) { const d = this.depth(x, z, yaw, b); if (d > 0 && d > this.depth(this.x, this.z, this.yaw, b) + 1e-6) { this.speed = 0; this.against = b; return false; } }
     this.x = x; this.z = z; this.yaw = yaw; return true;
   }
   /** Reverse to the kerb so the road opens up, then creep past. */
-  private giveWay(dt: number, goal: Waypoint, blockers: readonly Blocker[]) {
-    const y = this.yielding!, dir = Math.sign(goal.x - this.x) || 1, line = y.side * KERB_LINE, van = blockers.find((b) => b.stop && b.yaw !== undefined && (b.x - this.x) * dir > -5.5 && (b.x - this.x) * dir < 16);
+  private giveWay(dt: number, blockers: readonly Blocker[]) {
+    const y = this.yielding!, dir = y.dir, line = y.side * KERB_LINE, van = blockers.find((b) => b.stop && b.yaw !== undefined && (b.x - this.x) * dir > -5.5 && (b.x - this.x) * dir < 16);
     y.t += dt;
-    if (!van) { this.yielding = null; this.held = 0; return; }
+    while (this.path.length > 1 && (this.path[0].x - this.x) * dir < 3) this.path.shift();
+    if (!van) { this.yielding = null; this.held = 0; if (this.stopShort && (this.path[0].x - this.x) * dir < 0.5) this.park(); return; }
     const gap = (van.x - this.x) * dir, tucked = Math.abs(this.z - line) < 0.3;
     if (y.back && ((tucked && gap > 6) || y.t > 6)) { y.back = false; y.t = 0; }
     const sign = y.back ? -1 : 1, tx = this.x + dir * sign * 5, d = wrap(Math.atan2((tx - this.x) * sign, (line - this.z) * sign) - this.yaw);
@@ -157,7 +166,11 @@ export class Cruiser {
   step(dt: number, blockers: readonly Blocker[], top = 14) {
     if (!this.active) return;
     const goal = this.path[0];
-    if (goal && this.yielding) this.giveWay(dt, goal, blockers);
+    if (goal && this.stopShort) {
+      const end = this.path[this.path.length - 1], d = Math.hypot(end.x - this.x, end.z - this.z);
+      if (d < this.best - 1) { this.best = d; this.idle = 0; } else if ((this.idle += dt) > 18) { this.park(); return; }
+    }
+    if (goal && this.yielding) this.giveWay(dt, blockers);
     else if (goal) {
       let tx = goal.x, tz = goal.z, left = Math.hypot(tx - this.x, tz - this.z);
       for (let i = 1; i < this.path.length; i++) left += Math.hypot(this.path[i].x - this.path[i - 1].x, this.path[i].z - this.path[i - 1].z);
@@ -172,8 +185,9 @@ export class Cruiser {
         const z = b.z > 0 ? b.z - b.r - 1.35 : b.z + b.r + 1.35;
         if (Math.abs(goal.x - this.x) > 5) { tx = this.x + Math.sign(goal.x - this.x) * 7; tz = z; } want = Math.min(want, 7);
       }
-      this.held = nose2nose && Math.abs(this.speed) < 0.6 ? this.held + dt : 0;
-      if (nose2nose && this.held > 1.2 && this.x > STREET.x0 + 6) { this.yielding = { side: nose2nose.z > 0.3 ? -1 : nose2nose.z < -0.3 ? 1 : Math.sign(this.z) || -1, back: true, t: 0, still: 0 }; return; }
+      nose2nose ??= this.against;
+      this.held = nose2nose && Math.abs(this.speed) < 0.6 ? this.held + dt : Math.max(0, this.held - dt);
+      if (nose2nose && this.held > 1.2 && this.x > STREET.x0 + 6) { const on = Math.abs(goal.x - this.x) < 3 && this.path[1] || goal; this.yielding = { dir: Math.sign(on.x - this.x) || 1, side: nose2nose.z > 0.3 ? -1 : nose2nose.z < -0.3 ? 1 : Math.sign(this.z) || -1, back: true, t: 0, still: 0 }; return; }
       const d = wrap(Math.atan2(tx - this.x, tz - this.z) - this.yaw);
       want = Math.min(want, 13 / (1 + Math.abs(d) * 3.2));
       // Too tight for the street: shuttle between the kerbs like any three-point turn.
