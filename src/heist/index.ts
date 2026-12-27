@@ -54,7 +54,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
     const key = found?.id ?? 'self';
     if (press) {
       const a = action; if (!a || press.id !== key) { endHold(); return; }
-      if (!input.down(press.key)) { const tap = press.tap; endHold(); if (tap) a.run(); look(); return; }
+      if (!input.down(press.key)) { const tap = press.tap, short = !tap && !press.alt && press.t < 0.3; endHold(); if (tap) a.run(); else if (short) ctx.ui.toast(`Hold to ${a.label[0].toLowerCase()}${a.label.slice(1)}`); look(); return; }
       press.t += dt;
       if (press.tap && press.t > TAP) { if (a.blocked && !a.alt) { endHold(); return; } press.tap = false; press.t = 0; press.alt = true; state.player.busy = true; ctx.thief?.setPose('pick', 0); }
       if (!press.tap) { const job = press.alt ? a.alt! : { hold: a.hold!, tick: a.tick, run: a.run }; if (!job) { endHold(); return; } job.tick?.(dt); progress = Math.min(1, press.t / job.hold); if (progress >= 1) { endHold(); job.run(); look(); } }
@@ -82,7 +82,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
   function leaveTown(id: string) {
     const hot = state.police.phase === 'countdown' || state.police.phase === 'responding' || state.police.phase === 'searching', v = state.vehicles[id];
     let car: HeldItem | null = null;
-    if (v.kind === 'sports') { car = { uid: `sports_car#${Math.round(state.time)}`, item: 'sports_car', lootId: null, houseId: 'h106' }; v.trunk.push(car); if (!state.houses.h106.lootTaken.includes('sports_car')) state.houses.h106.lootTaken.push('sports_car'); state.stats.itemsStolen++; v.available = false; bus.emit('itemStored', { item: car, vehicle: id }); }
+    if (v.kind === 'sports') { car = { uid: `sports_car#${Math.round(state.time)}`, item: 'sports_car', lootId: null, houseId: 'h106' }; v.trunk.push(car); if (!state.houses.h106.lootTaken.includes('sports_car')) state.houses.h106.lootTaken.push('sports_car'); v.available = false; bus.emit('itemStored', { item: car, vehicle: id }); }
     ctx.audio.loop('engine', 0, { key: id }); idle();
     ctx.economy.enterHideout(hot);
     // The car leaves on its own wheels rather than in a trunk, so make sure it reached the stash.
@@ -94,6 +94,8 @@ export function createHeist(ctx: GameContext): HeistService & System {
   bus.on('modeChanged', ({ mode }) => { if (mode !== 'playing') cancelAll(); else loot.sync(); });
 
   const pack = { weight: 0, maxWeight: 12, slots: 0, maxSlots: 8 };
+  const pickSlot = () => { for (let i = 0; i < SLOTS.length; i++) if (input.pressed(SLOTS[i])) tools.select(i); };
+
   return {
     get prompt() { return runner.kind || climb ? null : prompt; },
     get holdProgress() { return progress; },
@@ -107,7 +109,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
       const p = state.player; clock += dt; actions.tick(dt); vehicles.update(dt); if (state.mode !== 'playing') return;
       if (runner.kind) { runner.update(dt); marker.hide(); if (!runner.kind) { look(); } else ctx.thief?.setPose(p.crouch ? 'crouch' : 'pick', 0); }
       else if (climb) { idle(); stepClimb(dt); }
-      else if (p.scoping) { idle(); if (input.pressed('use') || input.mouse.clicked) tools.stopScope(); else SLOTS.forEach((k, i) => { if (input.pressed(k)) tools.select(i); }); }
+      else if (p.scoping) { idle(); if (input.pressed('use') || input.mouse.clicked) tools.stopScope(); else pickSlot(); }
       else {
         if (!p.vehicle && !p.hiddenIn && vehicles.pushOut(p, 0.3)) { const m = world.move(p.x, p.z, p.level, 0, 0); p.x = m.x; p.z = m.z; ctx.thief?.group.position.set(p.x, p.y, p.z); }
         scan -= dt; if (scan <= 0) look();
@@ -115,7 +117,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
         interact(dt);
         if (!runner.kind && !climb && !p.busy) {
           if (input.pressed('drop')) actions.drop();
-          if (!p.vehicle) { SLOTS.forEach((k, i) => { if (input.pressed(k)) tools.select(i); });
+          if (!p.vehicle) { pickSlot();
             // Hand tools act on whatever is in reach; gadgets act on their own.
             if ((input.pressed('use') || input.mouse.clicked) && !tools.use() && action && !press) { const a: Action = action; if (a.blocked) refuse(a.blocked); else if (a.hold && !a.alt && input.down('use')) startHold('use'); else if (!a.hold && !a.alt) { a.run(); if (!runner.kind && !climb) look(); } } }
         }
