@@ -55,6 +55,7 @@ export function createUi(ctx: GameContext): UiService & System {
   let panel: PanelId | null = null;
   const close = () => {
     if (!panel) return;
+    (document.activeElement as HTMLElement | null)?.blur();
     panel = null; panelHost.replaceChildren(); hideHost.classList.remove('behind'); titleHost.classList.remove('behind');
     s.paused = false; input.captured = s.mode !== 'playing' || !!ctx.heist.minigame;
     ctx.audio.play('ui_close');
@@ -87,7 +88,10 @@ export function createUi(ctx: GameContext): UiService & System {
     if (first) ctx.audio.play('ui_open');
     hints.opened(id);
     panels[id].render(at);
+    frame.setAttribute('role', 'dialog'); frame.setAttribute('aria-modal', 'true'); frame.setAttribute('aria-label', id === 'settings' ? 'Pause' : id); frame.tabIndex = -1; frame.focus({ preventScroll: true });
   };
+  // A panel or a lock being worked owns the keyboard: focus cannot wander to a button behind it.
+  addEventListener('focusin', (e) => { const top = asking ? askHost : panel ? panelHost : ctx.heist?.minigame ? overlay : null; if (top && e.target instanceof HTMLElement && e.target !== document.body && !top.contains(e.target)) e.target.blur(); });
 
   // ------------------------------------------------------------ backdrop
   let stage: ReturnType<typeof createHideoutScene> | null = null, exposure = 1;
@@ -176,7 +180,9 @@ export function createUi(ctx: GameContext): UiService & System {
           if (left <= 0.5) { stopTime(); hud.toast('Time to move'); } else s.timeScale = Math.min(Math.max(20, (waiting.target - waiting.from) / 5), 20 + waitStarted * 200, Math.max(8, left * 3));
         }
       }
-      hud.update(dt); hints.update(dt);
+      // A minigame that starts under an open panel would fight it for keys.
+      if (panel && ctx.heist.minigame) close();
+      hud.lock(!!panel || asking || !!ctx.heist.minigame); hud.update(dt); hints.update(dt);
       if (s.mode === 'hideout') hideout.update(dt);
       if (shown && stage) {
         ctx.renderer.toneMappingExposure = 1.15;

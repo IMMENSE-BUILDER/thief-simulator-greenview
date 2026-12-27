@@ -2,7 +2,8 @@ import { clockText, dayOf, hourOf } from '../../core/clock';
 import type { GearId, HeldItem, ToolId } from '../../core/types';
 import { houseById } from '../../data/compile';
 import { ITEMS } from '../../data/items';
-import { houseProgress, nextHour } from '../../economy';
+import { completion, nextHour } from '../../economy';
+import { pawnCap } from '../../economy/market';
 import { CONTRACTS, contractById, spoiled, unlocked } from '../../economy/contracts';
 import { assignSlot, GEAR, gearById, ownedTools } from '../../economy/gear';
 import { wantedCategory } from '../../economy/market';
@@ -46,9 +47,9 @@ export function createHideout(p: PanelCtx, root: HTMLElement, go: { station(s: S
     pawn() {
       const want = wantedCategory(s.time), list = [...s.stash].sort((a, b) => ITEMS[b.item].value - ITEMS[a.item].value);
       for (const u of [...picked]) if (!list.some((i) => i.uid === u)) picked.delete(u);
-      const total = list.filter((i) => picked.has(i.uid)).reduce((n, i) => n + eco().price(i), 0), spare = free();
-      return `<h2>Pawn shop</h2><p class="lead">Cash today, no questions, about half the real value. Short of <b>${CATEGORY[want]}</b> today and paying more for them.</p>
-        ${list.length ? `<div class="rows">${list.map((i) => { const d = ITEMS[i.item], w = wantedBy(i); return `<button class="rw ${picked.has(i.uid) ? 'on' : ''}" data-act="pick:${i.uid}"><i class="tickbox">${icon('check')}</i><span class="ic ${d.rarity}">${itemIcon(i.item)}</span><span class="nm">${esc(d.name)}<small>${w ? `<u>Wanted: ${esc(w.title)}, ${money(w.payout)}</u>` : story(i)}</small></span><span class="val"><s>${money(d.value)}</s><b class="${d.category === want ? 'good' : ''}">${money(eco().price(i))}</b></span></button>`; }).join('')}</div>
+      const cap = pawnCap(s), total = list.filter((i) => picked.has(i.uid)).reduce((n, i) => n + eco().price(i), 0), spare = free();
+      return `<h2>Pawn shop</h2><p class="lead">Cash today, no questions, about half the real value. Short of <b>${CATEGORY[want]}</b> today and paying more for them.${cap < Infinity ? ` <b>${money(cap)}</b> a piece is the limit until you complete another house.` : ''}</p>
+        ${list.length ? `<div class="rows">${list.map((i) => { const d = ITEMS[i.item], w = wantedBy(i); return `<button class="rw ${picked.has(i.uid) ? 'on' : ''}" data-act="pick:${i.uid}"><i class="tickbox">${icon('check')}</i><span class="ic ${d.rarity}">${itemIcon(i.item)}</span><span class="nm">${esc(d.name)}<small>${w ? `<u>Wanted: ${esc(w.title)}, ${money(w.payout)}</u>` : eco().price(i) >= cap ? `${story(i)}, worth keeping for later` : story(i)}</small></span><span class="val"><s>${money(d.value)}</s><b class="${d.category === want ? 'good' : ''}">${money(eco().price(i))}</b></span></button>`; }).join('')}</div>
         <footer class="bar2"><button class="btn quiet" data-act="allfree" ${spare.length ? '' : 'disabled'}>Select all not wanted</button><span class="grow"></span><button class="btn primary" data-act="sell" ${picked.size ? '' : 'disabled'}>Sell ${picked.size ? `${picked.size} for ${money(total)}` : ''}</button></footer>` : '<p class="none">Nothing to sell. Bring something back.</p>'}`;
     },
     contracts: () => `<h2>Black-market contracts</h2><p class="lead">Buyers who want one particular thing pay far more than the pawn shop.</p>${contractList(p, true)}`,
@@ -65,7 +66,7 @@ export function createHideout(p: PanelCtx, root: HTMLElement, go: { station(s: S
     },
   };
   const career = () => `<div class="sum"><div><small>Earned</small><b class="good">${money(s.totalEarned)}</b></div><div><small>Trips</small><b>${s.stats.heists}</b></div><div><small>Best haul</small><b>${money(s.stats.bestHaul)}</b></div><div><small>Arrests</small><b>${s.stats.arrests}</b></div></div>${houses()}`;
-  const houses = () => `<h3>Greenview Terrace</h3><div class="hprog">${ctx.houses.map((h) => { const t = s.houses[h.id], v = houseProgress(h, t.secured); return `<div><b>${h.number}</b><span>${esc(h.name)}</span><i style="--v:${v}"></i><small>${t.completed ? 'Completed' : `${Math.round(v * 100)}%`}</small></div>`; }).join('')}</div>`;
+  const houses = () => `<h3>Greenview Terrace</h3><div class="hprog">${ctx.houses.map((h) => { const t = s.houses[h.id], v = completion(h, t.secured); return `<div><b>${h.number}</b><span>${esc(h.name)}</span><i style="--v:${v}"></i><small>${t.completed ? 'Completed' : `${Math.round(v * 100)}%`}</small></div>`; }).join('')}</div>`;
   const nextUp = () => {
     const ready = eco().contracts.filter((c) => s.contractsActive.includes(c.id)).length, buy = GEAR.filter((g) => !s.gear.includes(g.id) && (!g.requires || s.gear.includes(g.requires))).sort((a, b) => a.price - b.price)[0];
     return `<div class="next">${s.stash.length ? `<button data-act="tab:pawn">${icon('cart')}<span>Sell goods<small>${plural(s.stash.length, 'item')} in the stash</small></span></button>` : ''}<button data-act="tab:contracts">${icon('contract')}<span>${ready ? plural(ready, 'active contract') : 'Take a contract'}<small>Pays more than the pawn shop</small></span></button>${buy ? `<button data-act="tab:gear">${icon('gear')}<span>${esc(buy.name)}<small>${s.cash >= buy.price ? 'You can afford this' : `${money(buy.price - s.cash)} short`}</small></span></button>` : ''}<button data-act="tab:leave">${icon('clock')}<span>Head out<small>Choose the hour</small></span></button></div>`;

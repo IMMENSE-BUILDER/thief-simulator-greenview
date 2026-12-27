@@ -37,6 +37,13 @@ export const blockWall = () => texture(1024, 512, 7, (g, w, h, r) => {
   speckle(g, w, h, r, 22000, 2.4, 'rgba(28,32,33,.24)', 'rgba(205,210,204,.1)');
   for (let i = 0; i < 14; i++) stain(g, r() * w, r() * h, 40 + r() * 120, [42, 38, 32, 0.22]);
 });
+/** Old gloss paint on the lower wall, chipped along its top edge. Transparent where the block shows through. */
+export const dado = () => texture(1024, 256, 29, (g, w, h, r) => {
+  g.clearRect(0, 0, w, h); const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, 'rgba(46,66,62,.9)'); q.addColorStop(0.8, 'rgba(38,54,51,.92)'); q.addColorStop(1, 'rgba(18,24,24,.96)'); g.fillStyle = q; g.fillRect(0, 6, w, h);
+  g.fillStyle = 'rgba(186,176,140,.55)'; g.fillRect(0, 6, w, 5);
+  g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 110; i++) { const y = r() < 0.6 ? 6 + r() * 14 : r() * h; g.globalAlpha = 0.35 + r() * 0.5; g.beginPath(); g.ellipse(r() * w, y, 2 + r() * 11, 1 + r() * 4, r() * 3, 0, 7); g.fill(); }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; for (let i = 0; i < 30; i++) { const x = r() * w; g.fillStyle = `rgba(14,16,14,${0.05 + r() * 0.12})`; g.fillRect(x, r() * 80, 1 + r() * 3, 60 + r() * 150); }
+});
 export const wood = (base: [number, number, number], seed: number) => texture(1024, 256, seed, (g, w, h, r) => {
   const planks = 3;
   for (let p = 0; p < planks; p++) {

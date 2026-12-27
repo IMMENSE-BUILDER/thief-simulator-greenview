@@ -14,10 +14,13 @@ export function pawnRate(category: ItemCategory, time: number): number {
   if (category === wantedCategory(time)) return 0.68;
   return 0.46 + hash(dayOf(time) * 13 + category.length * 101 + category.charCodeAt(0)) * 0.1;
 }
+const CAPS = [250, 500, 1000, 2000, 4000, Infinity];
+/** Most the pawnbroker risks on one piece. It rises with every house completed, so a lucky break-in at a rich house does not skip the career. */
+export const pawnCap = (s: GameState) => CAPS[Math.min(CAPS.length - 1, Object.values(s.houses).filter((h) => h.completed).length)];
 /** Pawn offer for one item. Goods that left with the police behind them sell for less. */
-export const pawnPrice = (i: Pick<HeldItem, 'item' | 'run'>, time: number) => {
+export const pawnPrice = (i: Pick<HeldItem, 'item' | 'run'>, time: number, cap = Infinity) => {
   const d = ITEMS[i.item];
-  return Math.max(1, Math.round(d.value * pawnRate(d.category, time) * (i.run?.hot && d.category !== 'cash' ? 0.85 : 1)));
+  return Math.max(1, Math.min(cap, Math.round(d.value * pawnRate(d.category, time) * (i.run?.hot && d.category !== 'cash' ? 0.85 : 1))));
 };
 
 // ---------------------------------------------------------------- restocking
