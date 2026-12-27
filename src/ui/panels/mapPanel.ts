@@ -1,3 +1,4 @@
+import { save } from '../../core/state';
 import type { House, HouseId } from '../../core/types';
 import { completion } from '../../economy';
 import { contractById } from '../../economy/contracts';
@@ -33,7 +34,7 @@ export function createMapPanel({ ctx }: PanelCtx, openHouse: (id: HouseId) => vo
     },
     act(act, arg, host) {
       if (act === 'notes') openHouse(arg as HouseId);
-      if (act === 'target') { ctx.state.target = ctx.state.target === arg ? null : (arg as HouseId); if (sel) host.querySelector('.mcard')!.innerHTML = card(sel); }
+      if (act === 'target') { ctx.state.target = ctx.state.target === arg ? null : (arg as HouseId); save(ctx.state); if (sel) host.querySelector('.mcard')!.innerHTML = card(sel); }
     },
     update(host, dt) {
       t += dt;
