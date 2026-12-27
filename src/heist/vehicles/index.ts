@@ -45,8 +45,8 @@ export function createVehicles(ctx: GameContext, loot: LootView, onGate: (id: st
 
   const resolve = (x: number, z: number, r: number, o: { x: number; z: number }) => {
     const m = world.move(x, z, 0, 0, 0, r); let px = m.x, pz = m.z;
-    for (const [lx, lz] of STREET.lamps) { const dx = px - lx, dz = pz - lz, d = Math.hypot(dx, dz); if (d < r + LAMP_R && d > 1e-4) { px = lx + (dx / d) * (r + LAMP_R); pz = lz + (dz / d) * (r + LAMP_R); } }
-    for (const n of ctx.ai.npcs) if (n.level === 0 && n.state !== 'away') { const dx = px - n.x, dz = pz - n.z, d = Math.hypot(dx, dz); if (d < r + 0.3 && d > 1e-4) { px = n.x + (dx / d) * (r + 0.3); pz = n.z + (dz / d) * (r + 0.3); } }
+    for (let i = 0; i < STREET.lamps.length; i++) { const lamp = STREET.lamps[i], lx = lamp[0], lz = lamp[1], dx = px - lx, dz = pz - lz; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const d = Math.hypot(dx, dz); if (d < r + LAMP_R && d > 1e-4) { px = lx + (dx / d) * (r + LAMP_R); pz = lz + (dz / d) * (r + LAMP_R); } }
+    for (let i = 0; i < ctx.ai.npcs.length; i++) { const n = ctx.ai.npcs[i]; if (n.level !== 0 || n.state === 'away') continue; const dx = px - n.x, dz = pz - n.z; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; const d = Math.hypot(dx, dz); if (d < r + 0.3 && d > 1e-4) { px = n.x + (dx / d) * (r + 0.3); pz = n.z + (dz / d) * (r + 0.3); } }
     for (const c of ctx.ai.policeCars) if (pushFromBody(c, SPECS.sports, px, pz, r, out)) { px = out.x; pz = out.z; }
     for (const id in rigs) { const q = rigs[id]; if (q !== current && q.shown && pushFromBody(q.motion, SPECS[state.vehicles[id].kind], px, pz, r, out)) { px = out.x; pz = out.z; } }
     if (state.police.roadblock && px > STREET.gateX - 3) px = STREET.gateX - 3;
@@ -150,7 +150,7 @@ export function createVehicles(ctx: GameContext, loot: LootView, onGate: (id: st
       const r = current, on = !!r && headlights && daylight(state.time) < 0.55;
       if (r && on) {
         const s = Math.sin(r.motion.yaw), c = Math.cos(r.motion.yaw), z = r.model.headZ - 0.1; head.position.set(r.motion.x + s * z, r.model.headY + 0.35, r.motion.z + c * z); head.target.position.set(r.motion.x + s * (z + 9), 0, r.motion.z + c * (z + 9));
-        head.intensity = 95 * (1 - daylight(state.time)); lit.forEach((l, i) => { const d = z + 4 + i * 5.5; l.x = r.motion.x + s * d; l.z = r.motion.z + c * d; l.on = true; });
+        head.intensity = 95 * (1 - daylight(state.time)); for (let i = 0; i < lit.length; i++) { const l = lit[i], d = z + 4 + i * 5.5; l.x = r.motion.x + s * d; l.z = r.motion.z + c * d; l.on = true; }
       } else { head.intensity = 0; for (const l of lit) l.on = false; }
       const van = rigs.van; if (van.doors > 0.02 && van.shown) { const q = BODY_POINT(van.motion, 0, -1.9); dome.position.set(q.x, 1.85, q.z); dome.intensity = van.doors * (4.5 - daylight(state.time) * 2.5); } else dome.intensity = 0;
     },

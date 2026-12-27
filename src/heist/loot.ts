@@ -84,6 +84,7 @@ export function createLoot(ctx: GameContext): LootView {
     }
   };
 
+  const all = [...entries.values()], framed = all.filter((e) => e.frame);
   const isOut = (e: Entry) => !e.loot.taken && (!e.holder || e.holder.opened || e.holder.spec.container === 'glass');
   const place = (e: Entry) => {
     const a = e.swing * 1.92, w = ITEMS[e.loot.item].size[0] / 2, s = e.seat, yaw = s.yaw - a;
@@ -94,7 +95,7 @@ export function createLoot(ctx: GameContext): LootView {
   const sync = () => {
     sinceSync = 0;
     const p = state.player; let n = 0;
-    for (const e of entries.values()) {
+    for (const e of all) {
       const near = Math.abs(e.loot.x - p.x) < 24 && Math.abs(e.loot.z - p.z) < 24, show = isOut(e) && (!e.small || near);
       if (show !== e.shown) { e.shown = show; e.mesh.visible = show; e.batch.setVisibleAt(e.slot, show); const c = left.get(e.batch)! + (show ? 1 : -1); left.set(e.batch, c); e.batch.visible = c > 0; }
       if (show && e.small && n < SPARKS && e.loot.level === p.level && Math.abs(e.loot.x - p.x) < 6 && Math.abs(e.loot.z - p.z) < 6 && world.roomAt(p.x, p.z, p.level)?.id === e.loot.roomId) { const b = e.mesh.geometry.boundingBox!; sparkPos[n * 3] = e.seat.x; sparkPos[n * 3 + 1] = e.seat.y + b.max.y * 0.9; sparkPos[n * 3 + 2] = e.seat.z; sparkPhase[n] = (variantOf(e.loot.id) % 97) / 97; n++; }
@@ -128,7 +129,7 @@ export function createLoot(ctx: GameContext): LootView {
     update(dt) {
       clock += dt; sinceSync += dt; if (sinceSync > 0.12) sync();
       syncCarry(); fly(dt);
-      for (const e of entries.values()) if (e.frame) { const want = e.frame.moved ? 1 : 0; if (Math.abs(want - e.swing) > 0.001) { e.swing += (want - e.swing) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - e.swing) < 0.002) e.swing = want; place(e); } }
+      for (const e of framed) { const want = e.frame!.moved ? 1 : 0; if (Math.abs(want - e.swing) > 0.001) { e.swing += (want - e.swing) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - e.swing) < 0.002) e.swing = want; place(e); } }
       const m = focus ? (focus.kind === 'loot' ? entries.get(focus.id)?.mesh : dropped.get(focus.id)) : null;
       rim.visible = !!m && m.visible;
       if (m && rim.visible) { pulse += dt; m.updateWorldMatrix(true, false); rim.geometry = m.geometry; rim.matrixAutoUpdate = false; rim.matrix.copy(m.matrixWorld); rim.matrixWorldNeedsUpdate = true; RIM.uniforms.uA.value = Math.min(1, pulse * 6) * (0.72 + Math.sin(pulse * 4.5) * 0.18); }

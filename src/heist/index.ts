@@ -94,6 +94,8 @@ export function createHeist(ctx: GameContext): HeistService & System {
   bus.on('modeChanged', ({ mode }) => { if (mode !== 'playing') cancelAll(); else loot.sync(); });
 
   const pack = { weight: 0, maxWeight: 12, slots: 0, maxSlots: 8 };
+  const pickSlot = () => { for (let i = 0; i < SLOTS.length; i++) if (input.pressed(SLOTS[i])) tools.select(i); };
+
   return {
     get prompt() { return runner.kind || climb ? null : prompt; },
     get holdProgress() { return progress; },
@@ -107,7 +109,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
       const p = state.player; clock += dt; actions.tick(dt); vehicles.update(dt); if (state.mode !== 'playing') return;
       if (runner.kind) { runner.update(dt); marker.hide(); if (!runner.kind) { look(); } else ctx.thief?.setPose(p.crouch ? 'crouch' : 'pick', 0); }
       else if (climb) { idle(); stepClimb(dt); }
-      else if (p.scoping) { idle(); if (input.pressed('use') || input.mouse.clicked) tools.stopScope(); else SLOTS.forEach((k, i) => { if (input.pressed(k)) tools.select(i); }); }
+      else if (p.scoping) { idle(); if (input.pressed('use') || input.mouse.clicked) tools.stopScope(); else pickSlot(); }
       else {
         if (!p.vehicle && !p.hiddenIn && vehicles.pushOut(p, 0.3)) { const m = world.move(p.x, p.z, p.level, 0, 0); p.x = m.x; p.z = m.z; ctx.thief?.group.position.set(p.x, p.y, p.z); }
         scan -= dt; if (scan <= 0) look();
@@ -115,7 +117,7 @@ export function createHeist(ctx: GameContext): HeistService & System {
         interact(dt);
         if (!runner.kind && !climb && !p.busy) {
           if (input.pressed('drop')) actions.drop();
-          if (!p.vehicle) { SLOTS.forEach((k, i) => { if (input.pressed(k)) tools.select(i); });
+          if (!p.vehicle) { pickSlot();
             // Hand tools act on whatever is in reach; gadgets act on their own.
             if ((input.pressed('use') || input.mouse.clicked) && !tools.use() && action && !press) { const a: Action = action; if (a.blocked) refuse(a.blocked); else if (a.hold && !a.alt && input.down('use')) startHold('use'); else if (!a.hold && !a.alt) { a.run(); if (!runner.kind && !climb) look(); } } }
         }
