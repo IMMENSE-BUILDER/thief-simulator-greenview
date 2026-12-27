@@ -111,7 +111,8 @@ export function createView(ctx: GameContext): ViewService & System & { render():
   /** Take a part off the camera's layer while its wall is cut away; owners keep using `visible` for their own purposes. */
   const hang = (part: THREE.Object3D, at: THREE.Vector3, level: Level, houseId: HouseId | null) => {
     let k = hangers.get(part); if (!k || k.x !== at.x || k.y !== at.y || k.z !== at.z) hangers.set(part, (k = { x: at.x, y: at.y, z: at.z, on: hangsOn(at.x, at.y, at.z, level, houseId) }));
-    const off = !!k.on && at.y + 0.1 > Math.min(cutaway.wallClip(k.on.house, k.on.wall), cutaway.sliceOf(k.on.house)); if (off === hidden.has(part)) return; if (off) { hidden.add(part); part.layers.disable(0); } else { hidden.delete(part); part.layers.enable(0); }
+    // A wall at full height, or cut only at its very top, keeps what is fixed near its upper edge.
+    const off = !!k.on && Math.min(at.y + 0.1, level * STORY_H + STORY_H - 0.4) > Math.min(cutaway.wallClip(k.on.house, k.on.wall), cutaway.sliceOf(k.on.house)); if (off === hidden.has(part)) return; if (off) { hidden.add(part); part.layers.disable(0); } else { hidden.delete(part); part.layers.enable(0); }
   };
   const updateHangers = (obj: THREE.Object3D, d: Dynamic) => {
     if (obj.name.startsWith('loot ')) { if (d.holder.visible) for (const c of obj.children) if (c.visible) hang(c, c.position, d.level, d.houseId); return; }
