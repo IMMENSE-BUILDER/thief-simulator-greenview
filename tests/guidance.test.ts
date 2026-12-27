@@ -42,6 +42,18 @@ describe('guidance', () => {
     state.target = 'h101'; empty('h101');
     expect(targetHouse(state)).toBe('h102');
   });
+  it('talks about the same house in the text and the arrow', () => {
+    const { ctx, state, empty } = setup(), at = (id: HouseId) => { state.player.x = houseById[id].center.x; state.player.z = houseById[id].center.z; };
+    at('h101'); state.target = 'h103';
+    expect(objective(ctx).text).toContain('103');
+    expect(guide(ctx)?.label).toContain('103');
+    state.target = null; at('h102');
+    expect(objective(ctx).text).toContain('102');
+    expect(guide(ctx)).toBeNull();
+    empty('h101'); at('h101');
+    expect(objective(ctx).text).toContain('102');
+    expect(guide(ctx)?.label).toContain('102');
+  });
   it('sends a full load to the van, then to the gate', () => {
     const { ctx, state, pack } = setup();
     pack.slots = 8;

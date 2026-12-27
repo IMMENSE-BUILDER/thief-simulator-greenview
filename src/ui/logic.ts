@@ -91,15 +91,24 @@ export function targetHouse(s: GameState): HouseId | null {
   if (c) return c.houseId;
   return (Object.keys(s.houses) as HouseId[]).find((h) => !s.houses[h].completed) ?? null;
 }
+/** The house the text and the arrow both talk about: the marked one, else unfinished work underfoot, else the next target. */
+function focusHouse(ctx: GoalCtx, lot: HouseId | null): HouseId | null {
+  const s = ctx.state;
+  if (s.target) return s.target;
+  if (lot && (!s.houses[lot].completed || activeContracts(s).some((c) => c.houseId === lot && nextWant(c, s) !== null))) return lot;
+  return targetHouse(s) ?? lot;
+}
+/** Every accepted contract has its goods in hand. */
+const delivering = (s: GameState) => { const list = activeContracts(s); return !s.target && list.length > 0 && inHand(s).length > 0 && list.every((c) => nextWant(c, s) === null); };
 export function objective(ctx: GoalCtx): Objective {
   const s = ctx.state, p = s.player, pol = s.police, say = (text: string, tone: Objective['tone'] = 'normal') => ({ text, tone });
   if (pol.phase === 'countdown') return say('Get out before the police arrive', 'danger');
   if (pol.phase === 'responding' || pol.phase === 'searching') return say(pol.roadblock ? 'Road closed. Stay hidden until they leave' : p.vehicle ? 'Drive out through the east gate' : 'Reach the van, or stay hidden until they leave', 'danger');
   if (s.carry) return say(`Load the ${ITEMS[s.carry.item].name} into the van`, 'warn');
   if (p.vehicle === 'sports') return say('Drive the Rossa GT out through the east gate');
-  const lot = ctx.world.lotAt(p.x, p.z), list = activeContracts(s), id = lot?.id ?? targetHouse(s), away = inHand(s).length > 0;
+  const under = ctx.world.lotAt(p.x, p.z)?.id ?? null, list = activeContracts(s), id = focusHouse(ctx, under), lot = under !== null && under === id, away = inHand(s).length > 0;
   if (loaded(ctx)) return say('Full load. Drive out through the east gate');
-  if (list.length && away && !s.target && !list.some((c) => nextWant(c, s) !== null)) return say('Drive out through the east gate to deliver');
+  if (delivering(s)) return say('Drive out through the east gate to deliver');
   if (id) {
     const h = houseById[id], st = s.houses[id];
     for (const c of list) if (c.houseId === id) { const w = nextWant(c, s); if (w) return say(w === 'sports_car' ? 'Find the keys and take the Rossa GT' : `Steal the ${ITEMS[w].name} from ${h.number}`); }
@@ -121,10 +130,9 @@ export function guide(ctx: GoalCtx): Guide | null {
   if (urgent === 'danger' || p.vehicle === 'sports') return p.vehicle ? gate : van('Van', 'danger');
   if (s.carry) return van('Van', 'warn', true);
   if (loaded(ctx)) return p.vehicle ? gate : van('Van', 'normal');
-  const id = targetHouse(s), lot = ctx.world.lotAt(p.x, p.z);
-  if (!id || lot?.id === id) return null;
-  const c = activeContracts(s).some((q) => nextWant(q, s) !== null);
-  if (!s.target && activeContracts(s).length && !c && inHand(s).length) return p.vehicle ? gate : van('Van', 'normal');
+  const lot = ctx.world.lotAt(p.x, p.z)?.id ?? null, id = focusHouse(ctx, lot);
+  if (delivering(s)) return p.vehicle ? gate : van('Van', 'normal');
+  if (!id || lot === id) return null;
   const h = houseById[id], l = h.lot;
   return { x: Math.max(l.x0 + 1, Math.min(l.x1 - 1, h.center.x)), z: Math.max(l.z0, Math.min(l.z1, 0)), y: 0.4, label: `${h.number} ${h.name}`, tone: 'normal' };
 }
