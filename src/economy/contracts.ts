@@ -94,6 +94,10 @@ export function spoiled(c: ContractDef, i: HeldItem): string | null {
   return null;
 }
 
+/** Contract that would use this item, so it is not pawned by accident. The car never comes back, so it is kept even before its contract opens. */
+export const wantedBy = (s: GameState, i: HeldItem): ContractDef | null =>
+  [...s.contractsActive.map(contractById), ...CONTRACTS.filter((c) => (unlocked(s, c) || i.item === 'sports_car') && !s.contractsDone.includes(c.id) && !s.contractsActive.includes(c.id))].find((c) => c && c.houseId === i.houseId && c.wants.includes(i.item) && !spoiled(c, i)) ?? null;
+
 export type WantState = { item: ItemId; state: 'ready' | 'spoiled' | 'missing'; why: string; held: HeldItem | null };
 /** Match stash items to a contract's wants, using each item once. */
 export function matchContract(c: ContractDef, stash: readonly HeldItem[]): { ready: boolean; wants: WantState[] } {

@@ -4,7 +4,7 @@ import { houseById } from '../../data/compile';
 import { ITEMS } from '../../data/items';
 import { completion, nextHour } from '../../economy';
 import { pawnCap } from '../../economy/market';
-import { CONTRACTS, contractById, spoiled, unlocked } from '../../economy/contracts';
+import { contractById, wantedBy as contractFor } from '../../economy/contracts';
 import { assignSlot, GEAR, gearById, ownedTools } from '../../economy/gear';
 import { wantedCategory } from '../../economy/market';
 import { actions, el, esc, kg, money, plural } from '../dom';
@@ -28,8 +28,7 @@ export function createHideout(p: PanelCtx, root: HTMLElement, go: { station(s: S
   let tab: Tab = 'debrief', cash = s.cash, slot = 0, hour = 1;
   const picked = new Set<string>();
 
-  /** Contract that would use this item, so it is not pawned by accident. */
-  const wantedBy = (i: HeldItem) => [...s.contractsActive.map(contractById), ...CONTRACTS.filter((c) => unlocked(s, c) && !s.contractsDone.includes(c.id) && !s.contractsActive.includes(c.id))].find((c) => c && c.houseId === i.houseId && c.wants.includes(i.item) && !spoiled(c, i)) ?? null;
+  const wantedBy = (i: HeldItem) => contractFor(s, i);
   const free = () => s.stash.filter((i) => !wantedBy(i));
   const story = (i: HeldItem) => [i.houseId ? houseById[i.houseId].number : '', i.run?.hot ? 'hot' : '', i.run?.alarm ? 'alarm' : '', i.run?.seen ? 'seen' : ''].filter(Boolean).join(', ');
 

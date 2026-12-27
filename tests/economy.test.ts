@@ -7,7 +7,7 @@ import { WorldModel } from '../src/core/world';
 import { HOUSES } from '../src/data/compile';
 import { ITEMS } from '../src/data/items';
 import { completion, createEconomy, houseProgress, nextHour } from '../src/economy';
-import { conditions, CONTRACTS, contractById, dailyOrders, matchContract, SCORES } from '../src/economy/contracts';
+import { conditions, CONTRACTS, contractById, dailyOrders, matchContract, SCORES, wantedBy } from '../src/economy/contracts';
 import { assignSlot, GEAR, gearById } from '../src/economy/gear';
 import { fineFor, pawnPrice, restock, wantedCategory } from '../src/economy/market';
 
@@ -224,5 +224,22 @@ describe('saving', () => {
     const g = setup(); const l = steal(g, 'h101', 'laptop'); save(g.state);
     const s = freshState(); expect(load(s)).toBe(true); expect(s.houses.h101.lootTaken).not.toContain(l.lootId);
     resetRun(g.state);
+  });
+});
+
+describe('goods that must not be lost', () => {
+  it('puts unbanked loot back when a run is abandoned from the title screen', () => {
+    const g = setup(), egg = steal(g, 'h106', 'faberge_egg' as ItemId);
+    save(g.state); g.state.mode = 'title';
+    g.eco.continueGame(); g.eco.leaveHideout();
+    expect(g.state.houses.h106.lootTaken).not.toContain(egg.lootId);
+    expect(HOUSES.find((h) => h.id === 'h106')!.loot.find((l) => l.id === egg.lootId)!.taken).toBe(false);
+    expect(g.state.backpack).toEqual([]);
+  });
+  it('keeps the sports car for its contract before that contract opens', () => {
+    const g = setup(), car: HeldItem = { uid: 'car', item: 'sports_car', lootId: 'sports_car', houseId: 'h106' };
+    expect(wantedBy(g.state, car)?.id).toBe('rossa');
+    g.state.contractsDone.push('rossa');
+    expect(wantedBy(g.state, car)).toBeNull();
   });
 });
