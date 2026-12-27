@@ -2,7 +2,7 @@ import { hourOf } from '../core/clock';
 import type { BreakerDef, Furniture, Pose, ResidentDef, Room, ScheduleBlock, Spot } from '../core/types';
 import { createRig } from '../characters';
 import { STREET } from '../data/compile';
-import { Npc, type Seat } from './npc';
+import { Npc, REMARK, type Seat } from './npc';
 import { angleDiff } from './perception';
 import { blockIndexAt, hoursLeft, isAsleep } from './schedule';
 import { dist, type Evidence, type Sim } from './sim';
@@ -18,7 +18,6 @@ export class Resident extends Npc {
   block = 0;
   private phase: Phase = 'travel';
   private use: { seat: Seat | null; yaw: number | null; pose: Pose } = { seat: null, yaw: null, pose: 'idle' };
-  private lit: string | null = null;
   private errandIn = 60;
   private errandLeft = 0;
   private lost = 0;
@@ -45,7 +44,7 @@ export class Resident extends Npc {
 
   reset() {
     this.clear();
-    this.setLit(null);
+    this.keepLit(null, null);
     this.block = this.now; this.errandIn = 25 + Math.random() * 60; this.lost = 0; this.breaker = null;
     const b = this.current;
     this.dressFor(b, true);
@@ -80,6 +79,10 @@ export class Resident extends Npc {
       const c = near[near.length > 1 && this.side > 0 ? 1 : 0];
       if (c) this.use.seat = chair(c, f ? 'type' : 'sit');
     }
+    // What the hands rest on: the desk or table in front of a seat, or the worktop someone stands at.
+    const seat = this.use.seat, ahead = seat && { x: seat.x + Math.sin(seat.yaw) * 0.6, z: seat.z + Math.cos(seat.yaw) * 0.6 };
+    const table = seat ? this.home.furniture.filter((q) => (q.spec.top ?? 0) > 0.6 && q.spec.top! < 0.85 && q.level === b.spot!.level && dist(q, ahead!) < 1.3).sort((p, q) => dist(p, ahead!) - dist(q, ahead!))[0] : f;
+    this.top = table?.spec.top ?? (f?.type === 'stove' ? 0.96 : 0);
   }
   /** Standing point from which the furniture is entered. */
   private approach(b: ScheduleBlock): Spot {
@@ -114,9 +117,10 @@ export class Resident extends Npc {
       case 'alert': this.panic(dt); break;
       case 'report': this.report(dt); break;
       case 'power': this.fixPower(dt); break;
+      case 'check': this.lookIn(dt); break;
       case 'cower': this.timer -= dt; if (this.goal) { if (this.travel(dt)) this.goal = null; } else this.mover.speed = 0; if (this.timer <= 0 && this.sim.ctx.state.police.phase === 'none') { this.nerves += 1; this.calm(); } break;
     }
-    if (this.present && this.mode !== 'look') this.updateRoomLight();
+    if (this.present) this.updateRoomLight();
   }
   private live(dt: number) {
     const i = this.now;
@@ -124,7 +128,7 @@ export class Resident extends Npc {
     switch (this.phase) {
       case 'travel': if (this.travel(dt)) { this.phase = 'settle'; if (this.use.seat) { if (isAsleep(this.current)) this.dressFor(this.current); this.useSeat(this.use.seat); } } break;
       case 'settle':
-        if (this.use.seat ? this.settle(dt) : this.use.yaw === null || this.mover.turn(this.use.yaw, dt, 4) < 0.05) { this.phase = 'use'; this.asleep = isAsleep(this.current); if (this.asleep) this.setLit(null); }
+        if (this.use.seat ? this.settle(dt) : this.use.yaw === null || this.mover.turn(this.use.yaw, dt, 4) < 0.05) { this.phase = 'use'; this.asleep = isAsleep(this.current); if (this.asleep) this.keepLit(null, null); }
         break;
       case 'use': {
         this.mover.speed = 0;
@@ -141,18 +145,20 @@ export class Resident extends Npc {
         if ((this.errandLeft -= dt) <= 0) { this.phase = 'travel'; this.errandYaw = null; this.go(this.approach(this.current), 1.2, true); }
         break;
       case 'leaving':
-        if (this.travel(dt) || (Math.abs(this.z) < 9 && this.unwatched(this.x, this.z) && !this.sim.ctx.world.lotAt(this.x, this.z))) { this.halt(); this.present = false; this.setLit(null); this.phase = 'travel'; }
+        if (this.travel(dt) || (Math.abs(this.z) < 9 && this.unwatched(this.x, this.z) && !this.sim.ctx.world.lotAt(this.x, this.z))) { this.halt(); this.present = false; this.keepLit(null, null); this.phase = 'travel'; }
         break;
-      case 'arriving': if (this.travel(dt)) this.beginBlock(this.now); break;
+      case 'arriving': if (this.travel(dt)) { this.beginBlock(this.now); this.takeStock(); } break;
     }
   }
   private errandYaw: number | null = null;
+  private errandTop = 0;
+  private top = 0;
   /** A glass of water, a trip to the bathroom: the unscheduled movement that keeps a house alive. */
   private runErrand() {
     const { world } = this.sim.ctx, picks = this.home.furniture.filter((f) => f.roomId && (f.type === 'fridge' || f.type === 'counter_sink' || f.type === 'sink' || f.type === 'bookshelf') && f.roomId !== this.current.roomId);
     const f = picks[Math.floor(Math.random() * picks.length)], s = f && this.sim.besideFurniture(f);
     if (!f || !s || !world.walkable(s.x, s.z, s.level)) return;
-    this.phase = 'errand'; this.errandLeft = 5 + Math.random() * 5; this.errandYaw = f.yaw + Math.PI; this.go(s, 1.15);
+    this.phase = 'errand'; this.errandLeft = 5 + Math.random() * 5; this.errandYaw = f.yaw + Math.PI; this.errandTop = f.spec.top ?? 1.05; this.go(s, 1.15);
   }
   private unwatched(x: number, z: number) { const p = this.sim.player; return !this.sim.ctx.view.project(x, 1, z).visible && Math.hypot(p.x - x, p.z - z) > 24; }
 
@@ -173,22 +179,64 @@ export class Resident extends Npc {
 
   // ------------------------------------------------------------ room lights
 
-  private updateRoomLight() {
-    const { world, lights } = this.sim.ctx, r = this.asleep || !this.present ? null : world.roomAt(this.x, this.z, this.level), id = r && r.houseId === this.houseId && r.kind !== 'balcony' ? r.id : null;
-    const inBed = this.seat?.bed && this.seatT > 0.8, want = id && this.sim.dark && !inBed ? id : null;
-    if (want === this.lit) { if (want) { const l = lights.room(want); if (l && !l.on) l.on = true; } return; }
-    this.setLit(want);
+  /** Awake at home after dusk: the room they are using stays lit, and so does wherever they are standing. */
+  /** Height of the worktop, table or keyboard under the hands. */
+  private get workTop(): number {
+    if (this.mode === 'power') return 1.25;
+    if (this.mode !== 'routine' || (this.phase !== 'use' && this.phase !== 'errand' && this.phase !== 'settle')) return 0;
+    return this.phase === 'errand' ? this.errandTop : this.top;
   }
-  private setLit(id: string | null) {
-    if (this.lit === id) return;
-    const { lights } = this.sim.ctx, old = this.lit;
-    this.lit = id;
-    if (old && !this.sim.npcs.some((n) => n instanceof Resident && n.lit === old)) { lights.setRoom(old, false); this.sound('switch', 0.25); }
-    if (id) { const l = lights.room(id); if (l && !l.on) { l.on = true; this.sound('switch', 0.3); } }
+  private updateRoomLight() {
+    const { world } = this.sim.ctx, inBed = !!this.seat?.bed && this.seatT > 0.8;
+    const awake = this.present && !this.asleep && !inBed && this.sim.dimIndoors;
+    const r = awake ? world.roomAt(this.x, this.z, this.level) : null, b = this.current;
+    const here = r && r.houseId === this.houseId && r.kind !== 'balcony' ? r.id : null;
+    const base = awake && b.spot && b.roomId && !isAsleep(b) && !this.commuting && (this.phase !== 'travel' || this.lamps.has(b.roomId)) ? b.roomId : null;
+    this.keepLit(here, base, this.combing);
   }
 
   // ------------------------------------------------------------ trouble
 
+  /** Back home: a missing television or a broken window is the first thing anyone sees. */
+  private takeStock() {
+    const e = this.sim.evidence.filter((q) => q.houseId === this.houseId && !q.noticed && (q.big || q.kind === 'break' || q.kind === 'cut')).sort((p, q) => q.weight - p.weight)[0];
+    if (!e) return;
+    e.noticed = true; e.weight = Math.max(1, e.weight); this.notice(e);
+  }
+
+  private friend: Resident | null = null;
+  private friendAt: Spot | null = null;
+  private checked = -99;
+  suspect(at: Spot, urgent = false) {
+    const calm = this.mode === 'routine', slept = this.asleep;
+    super.suspect(at, urgent);
+    if (!calm || this.mode !== 'react') return;
+    if (slept) this.timer += 0.9;
+    const mate = this.others().filter((n) => !n.asleep).sort((p, q) => dist(p, this) - dist(q, this))[0];
+    mate?.checkOn(this, 1.6 + Math.random());
+  }
+  private others() { return this.sim.housemates(this).filter((n): n is Resident => n instanceof Resident && !n.commuting); }
+  /** Go and see whether someone in the family is all right. */
+  checkOn(n: Resident, delay = 0.6) {
+    if (this.mode !== 'routine' || this.asleep || this.commuting || this.sim.now - this.checked < 40) return;
+    this.checked = this.sim.now; this.friend = n; this.friendAt = null; this.mode = 'check'; this.timer = delay; this.halt(); this.focus = n.spot; this.lost = 0;
+  }
+  private lookIn(dt: number) {
+    const n = this.friend!, together = n.level === this.level && dist(n, this) < 1.7 && this.sim.ctx.world.see(this.x, this.z, this.eye, n.x, n.z, 0.9, this.level);
+    this.lost += dt; this.focus = n.spot;
+    if (!n.present || this.lost > 30) { this.calm(); return; }
+    if (n.state === 'alert' && n.lastKnown) { this.suspect(n.lastKnown, true); return; }
+    if (this.friendAt) {
+      this.mover.speed = 0; this.face(n, dt); this.timer -= dt;
+      if (this.timer <= 0) { this.friend = null; this.calm(); }
+      return;
+    }
+    if (this.seat && !this.rise(dt)) return;
+    if (this.timer > 0) { this.timer -= dt; this.mover.speed = 0; this.face(n, dt); return; }
+    if (together || this.unreachable) { this.halt(); this.friendAt = n.spot; this.timer = n.asleep ? 1.8 : 2.8; this.remark(REMARK.talk, 1.6); if (!n.asleep && together) n.remark(REMARK.talk, 2.8); return; }
+    if (!this.goal || dist(this.goal, n) > 1.8) { const s = this.sim.ctx.world.nearestWalkable(n.x, n.z, n.level, 2); if (s) this.go(s, 1.6); else { this.calm(); return; } }
+    if (this.travel(dt)) { this.halt(); this.unreachable = true; }
+  }
   protected reachFor(at: Spot): Spot | null {
     const { world } = this.sim.ctx, lot = this.home.lot;
     if (at.x < lot.x0 || at.x > lot.x1 || at.z < lot.z0 || at.z > lot.z1) return null;
@@ -198,6 +246,7 @@ export class Resident extends Npc {
   protected conclude() {
     if (this.mode === 'look' && this.sim.suspicion.get(this.def.houseId)! >= 1) { this.inspecting = null; this.beginReport(); return; }
     super.conclude();
+    if (this.mode === 'routine') { const mate = this.others().find((n) => n.asleep); if (mate) this.checkOn(mate); }
   }
   protected searchDone() { if ((this.sim.suspicion.get(this.def.houseId) ?? 0) >= 1) this.beginReport(); else this.calm(); }
   /** Found proof of a burglary with nobody in sight: phone it in. */
@@ -277,6 +326,7 @@ export class Resident extends Npc {
   }
   protected chooseTorch() { super.chooseTorch(); if (this.mode === 'power' && this.sim.dark) this.torch = this.present; if (this.mode === 'cower') this.torch = false; }
   animate(dt: number) {
+    this.rig.work = this.workTop;
     const phoning = this.calling > 0 && this.mover.speed < 5;
     this.rig.setPhone(phoning); this.rig.setPointing(this.mode === 'alert' && this.timer > 0 && !this.seat);
     // Screens hold the attention: someone gaming or watching TV sees a narrower slice of the room.

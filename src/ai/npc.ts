@@ -9,11 +9,16 @@ export interface Seat { x: number; z: number; /** Height the body rests at. */ y
 export type Mode =
   | 'routine' | 'react' | 'investigate' | 'look' | 'search' | 'power' | 'report'   // shared
   | 'alert' | 'cower'                                                             // residents
+  | 'check'                                                                       // residents looking in on each other
+  | 'cover'                                                                       // guards backing up a colleague
   | 'chase' | 'seize'                                                             // guards and police
   | 'return' | 'board';                                                           // police
 
-const STATE: Record<Mode, NpcState> = { routine: 'routine', react: 'suspicious', investigate: 'suspicious', look: 'suspicious', search: 'search', power: 'suspicious', report: 'alert', alert: 'alert', cower: 'alert', chase: 'alert', seize: 'alert', return: 'routine', board: 'routine' };
+const STATE: Record<Mode, NpcState> = { routine: 'routine', react: 'suspicious', investigate: 'suspicious', look: 'suspicious', search: 'search', power: 'suspicious', check: 'suspicious', cover: 'suspicious', report: 'alert', alert: 'alert', cower: 'alert', chase: 'alert', seize: 'alert', return: 'routine', board: 'routine' };
 const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** Overhead comments: what someone just heard, saw, or ruled out. */
+export const REMARK = { clear: 5, radio: 6, ear: 7, eye: 8, talk: 9 } as const;
 
 export abstract class Npc implements NpcView {
   abstract readonly kind: NpcView['kind'];
@@ -25,6 +30,7 @@ export abstract class Npc implements NpcView {
   detect = 0;
   sees = false;
   lastSeen = -99;
+  alarmHeard = -99;
   lastKnown: Spot | null = null;
   knowsHide: string | null = null;
   headYaw = 0;
@@ -34,6 +40,12 @@ export abstract class Npc implements NpcView {
   eye = 1.6;
   /** Grows with every scare; makes people quicker to notice. */
   nerves = 0;
+  /** Room lamps this person is keeping on. */
+  readonly lamps = new Set<string>();
+  /** Icon shown briefly over the head, or -1. */
+  get remarkIcon() { return this.sim.now < this.remarkUntil ? this.remarkId : -1; }
+  private remarkId = -1; private remarkUntil = -1;
+  remark(id: number, seconds = 1.6) { this.remarkId = id; this.remarkUntil = this.sim.now + seconds; }
   /** Seconds of phone or radio call done, 0-1, for the overhead indicator. */
   calling = 0;
   readonly mover: Mover;
@@ -93,6 +105,24 @@ export abstract class Npc implements NpcView {
   }
 
   // ------------------------------------------------------------ moving
+
+  /** Switch on the lamps of up to two rooms and let go of the others, unless `hold` keeps every room visited lit. */
+  protected keepLit(a: string | null, b: string | null = null, hold = false) {
+    const { lights } = this.sim.ctx;
+    if (!hold) for (const id of this.lamps) if (id !== a && id !== b) {
+      this.lamps.delete(id);
+      if (this.sim.nightLamps.has(id) && this.sim.dimIndoors) continue;
+      if (!this.sim.npcs.some((n) => n.lamps.has(id))) { lights.setRoom(id, false); this.sound('switch', 0.25); }
+    }
+    for (const id of [a, b]) if (id) {
+      const l = lights.room(id); if (!l) continue;
+      this.lamps.add(id);
+      if (!l.on) { l.on = true; this.sound('switch', 0.3); }
+    }
+  }
+  /** Looking for someone: every room gone through is left lit until the search is over. */
+  protected get combing() { return this.mode === 'search' || this.mode === 'investigate' || this.mode === 'look'; }
+  protected get roomHere(): string | null { const r = this.sim.ctx.world.roomAt(this.x, this.z, this.level); return r && r.kind !== 'balcony' ? r.id : null; }
 
   /** Head for a place. Repeated calls with the same place only update the pace. */
   go(to: Spot, pace: number, exact = false) {
@@ -192,7 +222,7 @@ export abstract class Npc implements NpcView {
     let found: Evidence | null = null;
     if (STATE[this.mode] !== 'alert' && this.mode !== 'power') for (const e of sim.evidence) {
       if (e.noticed || e.houseId !== this.houseId || e.level !== this.level) continue;
-      const d = dist(this, e), reach = e.kind === 'loot' || e.kind === 'container' ? 4.6 : 8;
+      const d = dist(this, e), reach = e.kind === 'loot' ? (e.big ? 7 : 4.6) : e.kind === 'container' ? 4.6 : 8;
       if (d > reach || Math.abs(this.bearing(e)) > this.fov / 2) continue;
       const k = Math.max(0, 1 - 0.5 / Math.max(0.5, d)), ex = this.x + (e.x - this.x) * k, ez = this.z + (e.z - this.z) * k;
       if (!world.see(this.x, this.z, this.eye, ex, ez, 1.1, this.level)) continue;
@@ -202,11 +232,18 @@ export abstract class Npc implements NpcView {
     this.noticing = found ? this.noticing + 0.3 : 0;
     if (found && this.noticing >= 0.6) { this.noticing = 0; found.noticed = true; this.notice(found); }
   }
-  protected notice(e: Evidence) { if (this.mode === 'search') { this.sim.suspect(e.houseId, e.weight); return; } this.inspecting = e; this.suspect({ x: e.x, z: e.z, level: e.level }); }
+  protected notice(e: Evidence) { if (this.mode === 'search') { this.sim.suspect(e.houseId, e.weight); return; } this.inspecting = e; this.remark(REMARK.eye); this.suspect(this.besideEvidence(e)); }
+  /** Openings are looked at from inside the house. */
+  protected besideEvidence(e: Evidence): Spot {
+    const o = e.opening;
+    if (o) for (const s of [0.7, -0.7]) { const x = o.x + (o.axis === 'x' ? 0 : s), z = o.z + (o.axis === 'x' ? s : 0); if (this.sim.ctx.world.houseAt(x, z, o.level)?.id === o.houseId) return { x, z, level: o.level }; }
+    return { x: e.x, z: e.z, level: e.level };
+  }
   hear(e: NoiseEvent, amount: number) {
     if (STATE[this.mode] === 'alert') { if (e.byPlayer) { this.lastKnown = { x: e.x, z: e.z, level: e.level }; this.onHeardInAlert(); } return; }
     this.heard = Math.min(1.6, this.heard + amount * (1 + 0.15 * Math.min(3, this.nerves)));
-    if (this.heard >= 0.85) { const loud = this.heard; this.heard = 0.35; this.suspect({ x: e.x, z: e.z, level: e.level }, loud > 1.35); }
+    // It takes less to wake someone than to make them get up from the sofa: they were not expecting any sound at all.
+    if (this.heard >= (this.asleep ? 0.5 : 0.85)) { const loud = this.heard; this.heard = 0.35; if (this.kind !== 'dog') this.remark(REMARK.ear, 1.3); this.suspect({ x: e.x, z: e.z, level: e.level }, loud > 1.35); }
   }
   protected onHeardInAlert() {}
 
@@ -228,7 +265,7 @@ export abstract class Npc implements NpcView {
   protected think(dt: number) {
     const { sim } = this;
     if (this.detect >= 1 && STATE[this.mode] !== 'alert') { this.onSpot(); return; }
-    if (this.detect >= 0.45 && this.lastKnown && (this.mode === 'routine' || ((this.mode === 'investigate' || this.mode === 'look' || this.mode === 'power') && sim.now - this.lastSeen < 0.2 && this.focus && dist(this.focus, this.lastKnown) > 1.5))) this.suspect(this.lastKnown);
+    if (this.detect >= 0.45 && this.lastKnown && (this.mode === 'routine' || ((this.mode === 'investigate' || this.mode === 'look' || this.mode === 'power' || this.mode === 'check' || this.mode === 'cover') && sim.now - this.lastSeen < 0.2 && this.focus && dist(this.focus, this.lastKnown) > 1.5))) this.suspect(this.lastKnown);
     switch (this.mode) {
       case 'react':
         this.timer -= dt; this.mover.speed = 0;
@@ -276,7 +313,7 @@ export abstract class Npc implements NpcView {
     const f = this.searching?.hide ?? null;
     this.focus = f ? { x: f.x, z: f.z, level: f.level } : null;
     if (f && !this.unreachable) { this.timer -= dt; this.face(f, dt); if (this.timer < 0.5 && this.sim.player.hiddenIn === f.id && this.sim.ctx.state.mode === 'playing') { this.found(f); return; } } else this.lookAround(dt);
-    if (this.timer <= 0) this.goal = null;
+    if (this.timer <= 0) { this.goal = null; if (this.searching?.hide && this.kind !== 'dog') this.remark(REMARK.clear, 1.2); }
   }
   protected searchDone() { this.calm(); }
   /** Opened the very place the player is hiding in. */
@@ -288,7 +325,8 @@ export abstract class Npc implements NpcView {
   protected abstract absent(dt: number): void;
   abstract reset(): void;
   protected clear() {
-    this.mode = 'routine'; this.detect = 0; this.heard = 0; this.sees = false; this.lastSeen = -99; this.lastKnown = null; this.knowsHide = null; this.focus = null; this.inspecting = null; this.plan = []; this.goal = null; this.pending = false;
+    this.keepLit(null); this.remarkUntil = -1;
+    this.mode = 'routine'; this.detect = 0; this.heard = 0; this.sees = false; this.lastSeen = this.alarmHeard = -99; this.lastKnown = null; this.knowsHide = null; this.focus = null; this.inspecting = null; this.plan = []; this.goal = null; this.pending = false;
     this.seat = null; this.seatT = 0; this.asleep = false; this.nerves = 0; this.calling = 0; this.torch = false; this.timer = 0; this.headYaw = 0; this.ox = this.oz = 0; this.mover.stop();
   }
   /** Pose for standing still, when nothing more specific applies. */
@@ -313,6 +351,10 @@ export abstract class Npc implements NpcView {
     }
     this.headYaw += (want - this.headYaw) * (1 - Math.exp(-dt * 5));
     this.rig.look(this.headYaw, pitch); this.rig.setTorch(this.torch);
+    const door = this.mover.reaching;
+    if (door) { const h = this.sim.handle(door); this.rig.setReach(h.x, this.y + 1, h.z); } else this.rig.setReach(null);
+    const stairs = this.y > 0.02 && this.y < 2.98 || (this.level === 0 && !!sim.ctx.world.stairT(this.x + Math.sin(this.mover.yaw) * 0.4, this.z + Math.cos(this.mover.yaw) * 0.4));
+    this.rig.setGround(stairs ? sim.ctx.world.tread : null);
     const v = this.mover.speed;
     this.rig.setPose(this.seat ? this.seatPose : v > 2.5 ? 'run' : v > 0.12 ? 'walk' : this.restPose(), this.seat ? 0 : v);
     g.position.set(this.x + this.ox, this.y, this.z + this.oz); g.rotation.y = this.mover.yaw;

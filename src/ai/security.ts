@@ -15,7 +15,7 @@ const camConeMaterial = () => new THREE.ShaderMaterial({
   fragmentShader: `uniform float uHeat, uTime; varying vec2 vFan;
 void main() {
   float edge = smoothstep(0.42, 0.5, abs(vFan.y - 0.5)), far = smoothstep(0.93, 1.0, vFan.x), scan = smoothstep(0.96, 1.0, sin(vFan.x * 26.0 - uTime * 4.0));
-  float a = mix(0.3, 0.12, vFan.x) + edge * 0.22 + far * 0.3 + scan * 0.07;
+  float a = mix(0.2, 0.06, vFan.x) + edge * 0.16 + far * 0.2 + scan * 0.04;
   vec3 c = mix(vec3(0.85, 0.02, 0.015), vec3(1.0, 0.1, 0.02), uHeat * (0.6 + 0.4 * sin(uTime * 14.0)));
   gl_FragColor = vec4(c, a * (0.7 + uHeat * 0.4));
   #include <colorspace_fragment>
@@ -101,7 +101,7 @@ class Camera implements CctvView {
       seen = (lot?.id === d.houseId || !!state.carry) && world.see(d.x + Math.sin(d.yaw) * 0.15, d.z + Math.cos(d.yaw) * 0.15, Math.min(this.floorY, 2.6), p.x, p.z, p.crouch ? 0.75 : 1.4, d.level) && p.visibility > 0.045;
     }
     if (!seen) this.reported = Math.max(0, this.reported - dt);
-    if (seen) this.detecting = Math.min(1, this.detecting + dt * (0.34 + 0.75 * Math.sqrt(p.visibility)) * (1.25 - 0.5 * (gap / d.range))); else this.detecting = Math.max(0, this.detecting - dt * 0.4);
+    if (seen) this.detecting = Math.min(1, this.detecting + dt * (0.16 + 0.95 * p.visibility) * (1.25 - 0.5 * (gap / d.range))); else this.detecting = Math.max(0, this.detecting - dt * 0.4);
     // The head stops sweeping and follows once something catches its eye.
     const sweep = d.yaw + Math.sin(sim.now * ((Math.PI * 2) / d.period) + d.x) * d.sweep, want = seen && this.detecting > 0.12 ? d.yaw + Math.max(-d.sweep - 0.3, Math.min(d.sweep + 0.3, angleDiff(to, d.yaw))) : sweep;
     this.yaw += angleDiff(want, this.yaw) * (1 - Math.exp(-dt * 4));
@@ -135,7 +135,7 @@ class Camera implements CctvView {
 const beamMaterial = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 } },
   vertexShader: 'varying vec3 vN, vV; varying float vX; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-p.xyz); vX = (modelMatrix * vec4(position, 1.0)).x + (modelMatrix * vec4(position, 1.0)).z; gl_Position = projectionMatrix * p; }',
-  fragmentShader: 'uniform float uTime; varying vec3 vN, vV; varying float vX; void main() { float f = pow(abs(dot(vN, vV)), 5.0), d = 0.8 + 0.2 * sin(vX * 9.0 + uTime * 3.0); gl_FragColor = vec4(vec3(1.0, 0.05, 0.03) * f * d * 1.5 + vec3(1.0, 0.55, 0.5) * pow(f, 6.0), 1.0); }',
+  fragmentShader: 'uniform float uTime; varying vec3 vN, vV; varying float vX; void main() { float f = pow(abs(dot(vN, vV)), 5.0), d = 0.8 + 0.2 * sin(vX * 9.0 + uTime * 3.0); gl_FragColor = vec4(vec3(1.0, 0.05, 0.03) * f * d * 1.5 + vec3(1.0, 0.55, 0.5) * pow(max(0.0, f), 6.0), 1.0); }',
 });
 /** A tripwire that glides up and down its rails: crouch under it while it is high, or cut its power. */
 class Laser {

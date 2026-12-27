@@ -45,7 +45,7 @@ export function createAi(ctx: GameContext): AiService & System {
   };
   const reset = () => {
     for (const l of ctx.lights.all) if (l.kind === 'room') l.on = false;
-    police.reset(); sim.reset(); for (const n of sim.npcs) n.reset(); security.reset(); recon.reset(); fx.reset(); placed.clear();
+    police.reset(); sim.reset(); for (const n of sim.npcs) n.reset(); security.reset(); recon.reset(); fx.reset(); placed.clear(); sim.tendNightLamps();
   };
   reset();
 
@@ -67,6 +67,7 @@ export function createAi(ctx: GameContext): AiService & System {
         for (const a of [...sim.npcs]) a.step(s);
         police.step(s); security.step(s);
       }
+      sim.tendNightLamps();
       recon.step(dt); separate(dt); animate(dt);
     },
   };

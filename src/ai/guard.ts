@@ -1,6 +1,6 @@
 import type { BreakerDef, Furniture, GuardDef, HouseId, NpcView, Pose, Spot } from '../core/types';
 import { createRig, type Rig } from '../characters';
-import { Npc } from './npc';
+import { Npc, REMARK } from './npc';
 import { onDuty } from './schedule';
 import { dist, type Sim } from './sim';
 
@@ -28,6 +28,7 @@ export abstract class Hunter extends Npc {
 
   protected think(dt: number) {
     super.think(dt);
+    if (this.combing) { if (this.sim.dimIndoors) this.keepLit(this.roomHere, null, true); } else if (this.lamps.size && this.state !== 'alert') this.keepLit(null);
     if (this.mode === 'chase') this.chase(dt); else if (this.mode === 'seize') this.seize(dt);
   }
   private chase(dt: number) {
@@ -84,7 +85,7 @@ export class Guard extends Hunter {
   }
   protected think(dt: number) {
     super.think(dt);
-    if (this.mode === 'routine') this.patrol(dt); else if (this.mode === 'power') this.fixPower(dt);
+    if (this.mode === 'cover') this.hold(dt); else if (this.mode === 'routine') this.patrol(dt); else if (this.mode === 'power') this.fixPower(dt);
     if (!this.radioed && (this.mode === 'chase' || this.mode === 'seize')) {
       this.calling += dt / 3.5;
       if (this.calling >= 1) { this.radioed = true; this.calling = 0; this.sim.police.call(this.def.houseId, `${this.name} radioed for backup`, this.lastKnown); }
@@ -99,9 +100,40 @@ export class Guard extends Hunter {
       if (this.travel(dt) || (!this.sim.ctx.world.lotAt(this.x, this.z) && !this.sim.ctx.view.project(this.x, 1, this.z).visible && dist(this, p) > 24)) { this.halt(); this.present = false; this.leavingPost = false; this.activity = 'Off duty'; }
       return;
     }
-    if (this.pause > 0) { this.pause -= dt; this.mover.speed = 0; return; }
+    if (this.pause > 0) { this.pause -= dt; this.mover.speed = 0; if (this.mate && this.pause > 0.3) this.face(this.mate, dt, 4); else this.mate = null; return; }
+    this.greet();
     if (!this.goal) { this.leg = (this.leg + 1) % r.length; this.go(r[this.leg], 1.25); }
     if (this.travel(dt)) { this.goal = null; this.pause = 1.8 + Math.random() * 3; }
+  }
+  private mate: Guard | null = null;
+  private greeted = -99;
+  private colleagues() { return this.sim.housemates(this).filter((n): n is Guard => n instanceof Guard && !n.leavingPost); }
+  /** Two patrols crossing stop for a word before moving on. */
+  private greet() {
+    const { sim } = this;
+    if (sim.now - this.greeted < 45) return;
+    const o = this.colleagues().find((n) => n.mode === 'routine' && n.level === this.level && dist(n, this) < 1.9 && sim.now - n.greeted >= 45 && sim.ctx.world.see(this.x, this.z, 1.6, n.x, n.z, 1.6, this.level));
+    if (!o) return;
+    for (const [a, b] of [[this, o], [o, this]] as const) { a.greeted = sim.now; a.mate = b; a.pause = 2.6; a.remark(REMARK.talk, 2.2); }
+  }
+  suspect(at: Spot, urgent = false) {
+    const calm = this.mode === 'routine';
+    super.suspect(at, urgent);
+    if (!calm || this.mode !== 'react') return;
+    const o = this.colleagues().filter((n) => n.mode === 'routine').sort((a, b) => dist(a, at) - dist(b, at))[0];
+    if (o) { this.remark(REMARK.radio, 1.4); this.sound('radio', 0.6); o.cover(at); }
+  }
+  /** Called over the radio: take the post that closes off the disturbance, and watch it. */
+  private cover(at: Spot) {
+    const posts = this.def.route.filter((p) => dist(p, at) > 3.5).sort((a, b) => dist(a, at) + (a.level === at.level ? 0 : 7) - dist(b, at) - (b.level === at.level ? 0 : 7));
+    this.mode = 'cover'; this.focus = at; this.halt(); this.timer = 9; this.remark(REMARK.radio, 1.4);
+    if (posts[0]) this.go(posts[0], 2);
+  }
+  private hold(dt: number) {
+    if (this.goal && !this.travel(dt)) return;
+    this.goal = null; this.mover.speed = 0; this.lookAround(dt);
+    const busy = this.colleagues().some((n) => n.mode === 'investigate' || n.mode === 'look' || n.mode === 'react');
+    if (this.timer <= 0 && !busy) this.calm();
   }
   protected absent() {
     if (!onDuty(this.def, this.sim.ctx.state.time)) return;

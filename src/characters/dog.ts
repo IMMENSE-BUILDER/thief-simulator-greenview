@@ -78,8 +78,9 @@ export function createDog(): DogRig {
       o[0] = 0.26; o[1] = 0.04; o[2] = -0.72; o[3] = 0.05; o[4] = 0.42; o[5] = 0.26 + 0.01 * br; o[6] = 0.55;
       paw(0, 0, 0.17, 0); paw(1, 0, 0.15, 0); paw(2, 0, -0.17, 0.8); paw(3, 0, -0.16, 0.8);
     } else if (v > 0.05 && (pose === 'walk' || pose === 'run' || pose === 'crouchwalk')) {
-      const L = cycle(v), duty = run ? 0.34 : 0.56, st = L * duty, k = clamp(v / 1.6, 0.3, 1);
-      const off = run ? [0.0, 0.12, 0.55, 0.45] : [0, 0.5, 0.52, 0.02];
+      const L = cycle(v), trot = clamp((v - 1.35) / 0.8, 0, 1), duty = run ? 0.34 : 0.63 - 0.12 * trot, st = L * duty, k = clamp(v / 1.6, 0.3, 1);
+      // Four-beat walk that closes up into a two-beat diagonal trot, then a gallop.
+      const off = run ? [0.0, 0.12, 0.55, 0.45] : [0, 0.5, 0.77 - 0.26 * trot, 0.27 - 0.26 * trot];
       for (let i = 0; i < 4; i++) {
         let p = phase + off[i]; p -= Math.floor(p);
         const z0 = i < 2 ? 0.24 : -0.34;
@@ -114,10 +115,10 @@ export function createDog(): DogRig {
     }
   };
   const rig: DogRig = {
-    group, seat: 0, onStep: null, get pose() { return pose; },
+    group, seat: 0, work: 0, onStep: null, get pose() { return pose; },
     setPose(p, v = 0) { speed = v; if (p === pose) return; from.set(cur); pose = p; blend = 0; },
     look(y, p = 0) { tYaw = clamp(y, -1.1, 1.1); tPitch = clamp(p, -0.5, 0.5); },
-    setTorch() {}, setPhone() {}, setPointing() {}, dress() {}, hold() {}, torchAt: () => false,
+    setTorch() {}, setReach() {}, setGround() {}, setPhone() {}, setPointing() {}, dress() {}, hold() {}, torchAt: () => false,
     bark() { barkT = 0; },
     update(dt) {
       time += dt; barkT = Math.min(1, barkT + dt * 4.2);

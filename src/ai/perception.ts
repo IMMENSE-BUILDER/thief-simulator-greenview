@@ -33,7 +33,7 @@ export function visibilityOf(e: Exposure): number {
 }
 
 /** Distance at which someone with the given eyesight can start to notice the player. Drawn vision cones use the same number. */
-export const sightReach = (range: number, visibility: number) => range * (0.3 + 0.7 * Math.sqrt(clamp(visibility)));
+export const sightReach = (range: number, visibility: number) => range * (0.2 + 0.8 * Math.sqrt(clamp(visibility)));
 
 export interface SightInput {
   distance: number;
@@ -62,7 +62,8 @@ export const NOISE_WEIGHT: Record<NoiseKind, number> = {
 };
 /** Suspicion from a sound: `distance` is the propagated distance, `radius` its open-air carry. */
 export function hearing(kind: NoiseKind, distance: number, radius: number, asleep: boolean): number {
-  const reach = radius * (asleep ? 0.55 : 1);
+  // Sleep hides small sounds; something breaking or an alarm carries through it.
+  const reach = radius * (asleep ? (NOISE_WEIGHT[kind] >= 1.5 ? 0.85 : 0.55) : 1);
   if (distance >= reach) return 0;
   const loud = 1 - distance / reach;
   return NOISE_WEIGHT[kind] * (0.35 + 0.65 * loud) * (asleep && kind === 'footstep' ? 0.4 : 1);

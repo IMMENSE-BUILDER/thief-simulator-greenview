@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { SPECS, collide, drive, pushFromBody, restingMotion } from '../src/heist/vehicles/physics';
 import { createAi } from '../src/ai';
+import { Cruiser } from '../src/ai/cruiser';
 import type { Npc } from '../src/ai/npc';
 import { createCharacter } from '../src/characters';
 import type { GameContext } from '../src/core/context';
@@ -107,7 +109,35 @@ describe('stealth', () => {
   });
 });
 
+describe('household and guards', () => {
+  it('lights the room people are using before the street gets dark', () => {
+    const g = rig(19.65); g.run(2);
+    expect([g.ctx.lights.room('h102.living')!.on, g.ctx.lights.room('h102.dining')!.on]).toEqual([true, true]);
+    g.state.time = 13 * 60; g.ai.reset(); expect(g.ctx.lights.all.filter((l) => l.kind === 'room' && l.on)).toEqual([]);
+  });
+  it('notices a missing television on coming home', () => {
+    const g = rig(14.9), tv = houseById.h101.loot.find((l) => l.item === 'tv32' || l.item === 'tv65')!, n = g.npc('h101.p0');
+    expect(n.present).toBe(false); g.bus.emit('lootTaken', { loot: tv }); g.run(120);
+    expect(n.present).toBe(true); expect(g.log).toContain('policeCalled');
+  });
+  it('sends a housemate to look in on someone who was startled', () => {
+    const g = rig(19.7), a = g.npc('h102.p0'), b = g.npc('h102.p1');
+    a.suspect({ x: a.x + 1, z: a.z, level: 0 }); g.run(0.1); expect(b.mode).toBe('check'); g.run(45); expect([a.mode, b.mode]).toEqual(['routine', 'routine']);
+  });
+  it('has a second guard cover the first', () => {
+    const g = rig(23), [a, b, c] = g.ai.npcs.filter((n) => n.houseId === 'h106' && n.kind === 'guard') as Npc[];
+    a.suspect({ x: a.x + 2, z: a.z, level: a.level }); expect([b.mode, c.mode].filter((m) => m === 'cover').length).toBe(1);
+  });
+});
+
 describe('security', () => {
+  it('still draws a guard who first heard the alarm too faintly to act', () => {
+    const g = rig(2), n = g.npc('h105.g0');
+    const ring = (radius: number) => makeNoise(g.ctx, 'alarm', n.x + 0.5, n.z, n.level, radius, false), heard = () => (n as unknown as { heard: number }).heard;
+    ring(0.6); expect([n.state, heard() > 0]).toEqual(['routine', true]);
+    for (let k = 0; k < 4 && n.state === 'routine'; k++) { ring(30); g.run(0.5); }
+    expect(n.state).not.toBe('routine');
+  });
   it('trips an entry alarm unless it is disarmed first', () => {
     for (const disarm of [false, true]) {
       const g = rig(1), door = houseById.h103.openings.find((o) => o.kind === 'door' && o.exterior)!, s = g.state.houses.h103;
@@ -164,5 +194,59 @@ describe('police', () => {
   });
   it('reach the estate at the end of the road without driving off it', () => {
     const g = rig(1); const off = new Set<string>(); g.ai.callPolice('h106', 'test'); g.run(260, () => { for (const c of g.ai.policeCars) if (!g.world.onRoad(c.x, c.z, 0.6)) off.add(`${c.x.toFixed()},${c.z.toFixed(1)} ${g.state.police.phase}`); }, 1 / 20); expect([...off]).toEqual([]); expect(g.state.police.phase).toBe('none');
+  });
+  describe('meeting the van head-on', () => {
+    /** Puts the occupied van in a responding cruiser's way, driven by the real vehicle physics. */
+    const meet = (z: number, throttle: number, seconds: number) => {
+      const g = rig(1), v = g.state.vehicles.van, m = restingMotion(69.6, z, Math.PI / 2), out = { x: 0, z: 0 }, spec = SPECS.van;
+      g.state.player.vehicle = 'van'; g.ai.callPolice('h103', 'test');
+      const res = { m, passed: false, arrived: 0, worst: 0 };
+      const resolve = (x: number, z2: number, r: number, o: { x: number; z: number }) => { const w = g.world.move(x, z2, 0, 0, 0, r); o.x = w.x; o.z = w.z; for (const c of g.ai.policeCars) if (pushFromBody(c, SPECS.sports, o.x, o.z, r, out)) { o.x = out.x; o.z = out.z; } };
+      const sync = () => { Object.assign(v, { x: m.x, z: m.z, yaw: m.yaw, speed: m.speed }); g.put(m.x, m.z); };
+      sync();
+      g.run(seconds, () => {
+        const near = g.ai.policeCars.some((c) => Math.abs(c.x - m.x) < 9);
+        const steer = Math.max(-1, Math.min(1, (m.yaw - Math.PI / 2) * -3));
+        if (near || m.speed) { drive(m, spec, { throttle, steer: throttle ? steer : 0, handbrake: false }, 1 / 30, 0); collide(m, spec, resolve); }
+        sync();
+        for (const c of g.ai.policeCars) for (const k of [-1.4, 0, 1.4]) { const x = m.x + Math.sin(m.yaw) * k, z2 = m.z + Math.cos(m.yaw) * k; if (pushFromBody(c, SPECS.sports, x, z2, 0.8, out)) res.worst = Math.max(res.worst, Math.hypot(out.x - x, out.z - z2)); }
+        res.arrived = g.ai.policeCars.filter((c) => c.x < m.x - 6).length;
+        if (m.x > 80) res.passed = true;
+      });
+      return res;
+    };
+    for (const z of [-0.95, -0.5, 0, 0.5, 0.95]) {
+      it(`gets by a van standing at z ${z}`, () => { const r = meet(z, 0, 80); expect(r.arrived).toBeGreaterThanOrEqual(2); expect(r.worst).toBeLessThan(0.15); });
+      it(`makes way for a van pressing on at z ${z}`, () => { const r = meet(z, 0.5, 80); expect([r.passed, r.m.x > 80]).toEqual([true, true]); expect(r.worst).toBeLessThan(0.3); });
+    }
+    it('always comes to rest by a van at any angle, whichever side of it the stop is on', () => {
+      const out = { x: 0, z: 0 }, stuck: string[] = [];
+      for (const dir of [-1, 1]) for (const goal of [3, 6, 14, 40]) for (const z of [-1.6, -0.8, 0, 0.8, 1.6]) for (const yaw of [0, 0.4, 0.8, 1.57, 2.4]) {
+        const c = new Cruiser(), van = { x: 30, z, yaw, r: 1.15, stop: true }; let worst = 0;
+        c.place(30 - dir * 32, dir * 1.85, (dir * Math.PI) / 2);
+        c.drive([{ x: 30 + dir * goal, z: dir * 1.85 }, { x: 30 + dir * (goal + 9), z: dir * 1.85 }], (dir * Math.PI) / 2, true);
+        for (let k = 0; k < 80 * 30 && !c.arrived; k++) { c.step(1 / 30, [van]); for (const j of [-1.4, 0, 1.4]) { const x = 30 + Math.sin(yaw) * j, q = z + Math.cos(yaw) * j; if (pushFromBody(c, SPECS.sports, x, q, 0.8, out)) worst = Math.max(worst, Math.hypot(out.x - x, out.z - q)); } }
+        if (!c.arrived || worst > 0.15) stuck.push(`${dir} ${goal} ${z} ${yaw}`);
+      }
+      expect(stuck).toEqual([]);
+    });
+    it('takes the time it needs to get round a van instead of parking in the middle of it', () => {
+      const short: string[] = [];
+      for (const z of [-0.95, -0.5, 0, 0.5, 0.95]) for (const wait of [0, 15, 20, 24]) {
+        const c = new Cruiser(), van = { x: 30, z, yaw: Math.PI / 2, r: 1.15, stop: true };
+        c.place(62, -1.85, -Math.PI / 2); c.drive([{ x: -20, z: -1.85 }, { x: -29, z: -1.85 }], -Math.PI / 2, true);
+        // People on foot beside the van hold it up halfway, then step aside.
+        for (let k = 0; k < 90 * 30 && !c.arrived; k++) c.step(1 / 30, k > 8 * 30 && k < wait * 30 ? [van, { x: 33, z: -3, r: 0.5, stop: true }, { x: 33, z: 3, r: 0.5, stop: true }] : [van]);
+        if (c.x > -25) short.push(`${z} ${wait} parked at ${c.x.toFixed(1)}`);
+      }
+      expect(short).toEqual([]);
+    });
+    it('gives up on a van it cannot get past even when backing off takes it out of range', () => {
+      const c = new Cruiser(), van = (x: number) => ({ x, z: 0, yaw: Math.PI / 2, r: 1.15, stop: true });
+      c.place(62, -1.85, -Math.PI / 2); c.drive([{ x: -20, z: -1.85 }, { x: -29, z: -1.85 }], -Math.PI / 2, true);
+      // The van closes the gap each time and retreats with the cruiser out of sight behind it.
+      for (let k = 0; k < 120 * 30 && !c.arrived; k++) c.step(1 / 30, [van(c.speed < -0.5 ? c.x - 17 : c.x - 5.2)]);
+      expect(c.arrived).toBe(true);
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { STORY_H, type Level, type Opening, type Spot } from '../core/types';
 import type { WorldModel } from '../core/world';
 
-export interface RouteDoor { opening: Opening; at: number; done: boolean }
+export interface RouteDoor { opening: Opening; at: number; done: boolean; touched?: boolean }
 /** A walkable polyline with real clearance from walls. Points cross doorways through their centre. */
 export interface Route { x: number[]; z: number[]; level: Level[]; cum: number[]; length: number; doors: RouteDoor[] }
 
@@ -88,7 +88,7 @@ export interface MoverHooks {
   close(o: Opening): void;
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const DOOR_WAIT = 0.4;
+const DOOR_WAIT = 0.35, DOOR_TOUCH = 0.3;
 
 /** Follows a route by arc length, so it can never leave it, stall on a corner, or tunnel at high time scales. */
 export class Mover {
@@ -101,10 +101,12 @@ export class Mover {
 
   place(p: Spot, yaw = this.yaw) { this.x = p.x; this.z = p.z; this.level = p.level; this.y = this.world.groundY(p.x, p.z, p.level); this.yaw = yaw; this.stop(); this.speed = 0; }
   follow(r: Route) { this.route = r; this.s = 0; this.i = 0; }
-  stop() { this.route = null; for (const o of this.behind) if (this.hooks.shut(o) && Math.hypot(o.x - this.x, o.z - this.z) > 0.6) this.hooks.close(o); this.behind.length = 0; }
+  stop() { this.route = null; this.reaching = null; this.wait = 0; for (const o of this.behind) if (this.hooks.shut(o) && Math.hypot(o.x - this.x, o.z - this.z) > 0.6) this.hooks.close(o); this.behind.length = 0; }
   get remaining() { return this.route ? this.route.length - this.s : 0; }
   /** Between storeys: a new route must wait until this is false. */
   get climbing() { const r = this.route; return !!r && this.i + 1 < r.x.length && r.level[this.i] !== r.level[this.i + 1]; }
+  /** Door whose handle the hand is on. */
+  reaching: Opening | null = null;
   get waiting() { return this.wait > 0; }
 
   turn(to: number, dt: number, rate = 6) { const d = wrap(to - this.yaw); this.yaw = wrap(this.yaw + Math.sign(d) * Math.min(Math.abs(d), rate * dt * (0.35 + Math.min(1, Math.abs(d))))); return Math.abs(d); }
@@ -113,14 +115,17 @@ export class Mover {
   advance(dt: number, pace: number): boolean {
     const r = this.route;
     if (!r) { this.speed = 0; return true; }
-    if (this.wait > 0) { this.wait -= dt; this.speed = 0; if (this.wait > 0) return false; }
+    if (this.wait > 0) { this.wait -= dt; this.speed = 0; if (this.reaching) this.turn(Math.atan2(this.reaching.x - this.x, this.reaching.z - this.z), dt, 5); if (this.wait > 0) return false; }
     let limit = r.length;
     for (const d of r.doors) if (!d.done) {
       if (d.opening.open || (d.opening.broken && d.opening.kind === 'glassdoor')) { if (d.at < this.s) d.done = true; continue; }
       if (d.at < this.s) { d.done = true; continue; }
-      if (d.at - this.s < 0.75) { if (!this.hooks.open(d.opening)) { this.stop(); this.speed = 0; return false; } this.behind.push(d.opening); d.done = true; this.wait = DOOR_WAIT; this.speed = 0; return false; }
-      limit = Math.min(limit, d.at - 0.7); break;
+      if (d.at - this.s < 0.66) {
+        if (!d.touched) { d.touched = true; this.reaching = d.opening; this.wait = DOOR_TOUCH; this.speed = 0; return false; }
+        if (!this.hooks.open(d.opening)) { this.stop(); this.speed = 0; return false; } this.behind.push(d.opening); d.done = true; this.reaching = d.opening; this.wait = DOOR_WAIT; this.speed = 0; return false; }
+      limit = Math.min(limit, d.at - 0.62); break;
     }
+    this.reaching = null;
     const left = r.length - this.s, target = pace * Math.min(1, 0.35 + left * 0.9);
     this.speed += (target - this.speed) * (1 - Math.exp(-dt * 7));
     const ahead = this.sample(Math.min(r.length, this.s + 0.3)), face = Math.atan2(ahead.x - this.x, ahead.z - this.z), hop = Math.hypot(ahead.x - this.x, ahead.z - this.z);
