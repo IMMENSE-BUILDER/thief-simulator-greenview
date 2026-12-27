@@ -6,7 +6,7 @@ import type { HouseId } from '../src/core/types';
 import { WorldModel } from '../src/core/world';
 import { HOUSES, houseById } from '../src/data/compile';
 import { createEconomy } from '../src/economy';
-import { guide, objective, targetHouse } from '../src/ui/logic';
+import { guide, hotText, objective, targetHouse } from '../src/ui/logic';
 
 Object.assign(globalThis, { localStorage: { getItem: () => null, setItem() {}, removeItem() {} } });
 const ORDER: HouseId[] = ['h101', 'h102', 'h103', 'h104', 'h105', 'h106'];
@@ -81,5 +81,14 @@ describe('guidance', () => {
     expect(guide(ctx)?.label).toBe('Van');
     state.player.vehicle = 'van';
     expect(guide(ctx)?.label).toBe('Exit gate');
+  });
+});
+
+describe('run summary', () => {
+  it('only calls goods hot when there are goods to sell', () => {
+    const cash = { uid: 'a', item: 'cash_stack', lootId: null, houseId: 'h101' } as const;
+    expect(hotText([])).not.toContain('hot');
+    expect(hotText([cash])).not.toContain('hot');
+    expect(hotText([cash, { ...cash, uid: 'b', item: 'laptop' }])).toContain('hot');
   });
 });

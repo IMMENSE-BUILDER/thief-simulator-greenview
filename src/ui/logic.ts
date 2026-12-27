@@ -1,5 +1,5 @@
 import type { GameContext } from '../core/context';
-import type { ContractDef, GameState, House, HouseId, NpcView, Opening, ResidentDef } from '../core/types';
+import type { ContractDef, GameState, HeldItem, House, HouseId, NpcView, Opening, ResidentDef } from '../core/types';
 import { hourOf } from '../core/clock';
 import { houseById, STREET } from '../data/compile';
 import { ITEMS } from '../data/items';
@@ -174,3 +174,7 @@ export function stance(s: GameState, npcs: readonly NpcView[]): { text: string; 
 export const noiseWord = (db: number) => (db < 32 ? 'Silent' : db < 48 ? 'Quiet' : db < 62 ? 'Audible' : db < 78 ? 'Loud' : 'Very loud');
 export const visWord = (v: number) => (v < 0.2 ? 'Low' : v < 0.5 ? 'Medium' : v < 0.75 ? 'High' : 'Exposed');
 export const nowHour = (s: GameState) => hourOf(s.time);
+
+/** What the run summary says after getting away while wanted. Banked cash is never hot. */
+export const hotText = (items: readonly HeldItem[]): string =>
+  items.some((i) => ITEMS[i.item].category !== 'cash') ? 'These goods are hot. The pawn shop pays 15% less for them.' : 'You got away, with no goods to sell.';

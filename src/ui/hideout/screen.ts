@@ -9,7 +9,7 @@ import { assignSlot, GEAR, gearById, ownedTools } from '../../economy/gear';
 import { wantedCategory } from '../../economy/market';
 import { actions, el, esc, kg, money, plural } from '../dom';
 import { icon, itemIcon, toolIcon, type UiIcon } from '../icons';
-import { timeline } from '../logic';
+import { hotText, timeline } from '../logic';
 import { contractAct, contractList } from '../panels/contracts';
 import { loadout } from '../panels/pack';
 import type { PanelCtx } from '../panels/panel';
@@ -37,7 +37,7 @@ export function createHideout(p: PanelCtx, root: HTMLElement, go: { station(s: S
     debrief() {
       const r = eco().summary;
       if (!r) return `<h2>Welcome back</h2><p class="lead">Day ${dayOf(s.time)}, ${clockText(s.time)}. ${s.stash.length ? `${plural(s.stash.length, 'item')} on the shelves.` : 'The shelves are empty.'}</p>${career()}${nextUp()}`;
-      const title = { clean: 'Clean getaway', hot: 'Out with the police behind you', busted: 'Released', empty: 'Nothing taken' }[r.outcome], text = { clean: 'Nobody followed you.', hot: 'These goods are hot. The pawn shop pays 15% less for them.', busted: 'The goods are back with their owners and the fine is paid. Your tools are still yours.', empty: 'A quiet drive is still useful if you learned something.' }[r.outcome];
+      const title = { clean: 'Clean getaway', hot: 'Out with the police behind you', busted: 'Released', empty: 'Nothing taken' }[r.outcome], text = { clean: 'Nobody followed you.', hot: hotText(r.items), busted: 'The goods are back with their owners and the fine is paid. Your tools are still yours.', empty: 'A quiet drive is still useful if you learned something.' }[r.outcome];
       const flags = r.outcome === 'busted' ? [] : [[!r.seen, 'Not seen', 'Seen'], [!r.alarm, 'No alarm', 'Alarm tripped'], [!r.forced, 'No damage', 'Something smashed']] as [boolean, string, string][];
       return `<h2>${title}</h2><p class="lead">${text}</p>${r.completed.map((h) => `<div class="won">${icon('star')}<div><b>${houseById[h].number} ${esc(houseById[h].name)} completed</b><small>You have everything worth coming for.</small></div></div>`).join('')}
         <div class="sum">${r.outcome === 'busted' ? `<div><small>Fine</small><b class="bad">${money(-r.fine).replace('$-', '-$')}</b></div><div><small>Goods lost</small><b>${r.items.length}</b></div>` : `<div><small>Cash found</small><b class="good">${money(r.cashFound)}</b></div><div><small>Goods at pawn value</small><b>${money(r.worth)}</b></div><div><small>Items</small><b>${r.items.length}</b></div>`}<div><small>Time out</small><b>${spanText(r.minutes)}</b></div></div>
