@@ -8,6 +8,8 @@ export async function createBot() {
   }
   const held = new Set(), log = [], prompts = new Map();
   const key = (code, on) => { if (on === held.has(code)) return; on ? held.add(code) : held.delete(code); window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true })); };
+  const at = () => `at ${state.player.x.toFixed(1)},${state.player.z.toFixed(1)},${state.player.level}`;
+  ctx.bus.on('playerSpotted', (e) => log.push(`! spotted by ${e.by} ${at()}`)); ctx.bus.on('playerCaught', (e) => log.push(`! caught by ${e.by} ${at()}`)); ctx.bus.on('alarmTripped', (e) => log.push(`! alarm ${e.houseId} ${JSON.stringify(e)} ${at()}`));
   const only = (...codes) => { for (const c of [...held]) if (!codes.includes(c)) key(c, false); for (const c of codes) key(c, true); };
   const note = (t) => { log.push(`${(state.time % 1440 / 60).toFixed(2)} ${t}`); };
   function* frames(n) { for (let i = 0; i < n; i++) yield; }
@@ -99,7 +101,7 @@ export async function createBot() {
     const H = ctx.houses.find((h) => h.id === house), l = H.loot.filter((q) => q.item === item && !q.taken)[0]; if (!l) { note(`no ${item} left in ${house}`); return false; }
     const f = l.container ? world.furniture.get(l.container) : null, at = f ?? l;
     if (!(yield* goto(at.x, at.z, l.level, opts))) return false;
-    if (f && !f.opened) yield* use(/Search|Open|Crack|Cut|Pry|Unlock|Smash/i, () => f.opened, f.x, f.z, 6);
+    if (f && !f.opened) yield* use(/Search|Open|Crack|Cut|Pry|Unlock|Smash|Swing/i, () => f.opened, f.x, f.z, 6);
     const name = ctx.itemNames[item], ok = yield* use(new RegExp(name.replace(/[^\w ]/g, '.')), () => inside(l), l.x, l.z, 8);
     note(`${ok ? 'took' : 'MISSED'} ${item}${ok ? '' : ` prompt=${prompt()?.label} ${prompt()?.blocked ?? ''} at ${state.player.x.toFixed(1)},${state.player.z.toFixed(1)} loot ${l.x},${l.z} c=${f?.type} opened=${f?.opened}`}`);
     return ok;
@@ -126,17 +128,20 @@ export async function createBot() {
       const back = Math.abs(a) > 2.2 && d < 14, k = []; const s = back ? -Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)) : a;
       if (s > 0.06) k.push('KeyA'); else if (s < -0.06) k.push('KeyD');
       if (v.speed < (Math.abs(a) > 0.6 || d < 8 ? 3 : 10)) k.push(back ? 'KeyS' : 'KeyW'); if (!back && v.speed > (d < 8 ? 4 : 11)) k.push('KeyS');
-      only(...k); yield;
+      only(...k); yield; if (i === 2399) note(`drive never reached ${x},${z}, at ${v.x.toFixed(1)},${v.z.toFixed(1)}`);
     }
     only(); if (!hold) { key('Space', true); yield* frames(50); key('Space', false); }
     return true;
   }
+  /** Hold still until no guard of the house is within `r` metres of a spot. */
+  function* clear(house, x, z, r = 15) { for (let i = 0; i < 60 * 120; i++) { if (!ctx.ai.npcs.some((n) => n.houseId === house && n.kind !== 'resident' && Math.hypot(n.x - x, n.z - z) < r)) { note(`clear after ${(i / 60).toFixed(0)}s`); return true; } yield; } note('never clear'); return false; }
+  function* exit() { for (let i = 0; i < 6 && state.player.vehicle; i++) { yield* tap('KeyE'); yield* frames(20); } if (state.player.vehicle) note(`stuck in the ${state.player.vehicle}: ${prompt()?.label} ${prompt()?.blocked ?? ''}`); }
   const shown = new Set(), seen = { minigames: new Set(), prompts: new Set(), blocked: new Set(), hold: 0 };
   let co = null, result;
   const end = input.endFrame.bind(input);
   input.endFrame = () => { end(); if (co) { const r = co.next(); if (r.done) { result = r.value; co = null; only(); } } };
   return {
-    log, seen, live, key, only, note, tap, frames, use, goto, take, load, board, drive, minigame, prompt, step, near,
+    log, seen, live, key, only, note, tap, frames, use, goto, take, load, board, drive, exit, clear, minigame, prompt, step, near,
     start(gen) { co = gen; result = undefined; }, get busy() { return !!co; }, get result() { return result; },
     /** Advance until the routine ends. Returns simulated seconds. */
     play(gen, max = 600) { co = gen; let t = 0; while (co && t < max) { G.run(4, 1 / 60); t += 4; } const late = !!co; co = null; only(); if (late) note('TIMEOUT'); return { result, t }; },
