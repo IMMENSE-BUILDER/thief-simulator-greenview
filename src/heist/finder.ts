@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GameContext } from '../core/context';
-import type { AlarmDef, BreakerDef, Climb, Furniture, Loot, Opening } from '../core/types';
+import type { AlarmDef, BreakerDef, Climb, Furniture, House, Loot, Opening } from '../core/types';
 import { ITEMS } from '../data/items';
 import { BODY_POINT, SPECS } from './vehicles/physics';
 import type { LootView } from './loot';
@@ -12,6 +12,16 @@ export interface Found { target: Target; id: string; x: number; y: number; z: nu
 
 const pos = new THREE.Vector3();
 const inHouse = (r: { x0: number; z0: number; x1: number; z1: number }, x: number, z: number) => x > r.x0 - 2 && x < r.x1 + 2 && z > r.z0 - 2 && z < r.z1 + 2;
+
+/** True for a thing standing on furniture that still has something to search. */
+const onUnsearched = (h: House, l: Loot) => {
+  for (const f of h.furniture) {
+    if (f.level !== l.level || f.opened || f.spec.container !== 'search') continue;
+    const w = (f.quarter % 2 ? f.spec.d : f.spec.w) / 2, d = (f.quarter % 2 ? f.spec.w : f.spec.d) / 2;
+    if (Math.abs(l.x - f.x) <= w + 0.05 && Math.abs(l.z - f.z) <= d + 0.05) return true;
+  }
+  return false;
+};
 
 /** Picks what `E` applies to: near beats far, in front beats behind, small things on a table beat the table, and the table's drawers beat a heavy thing on it: once it is lifted, no hand is free to search. */
 export function findTargets(ctx: GameContext, loot: LootView, usable: (t: Target) => boolean): Found | null {
@@ -27,7 +37,7 @@ export function findTargets(ctx: GameContext, loot: LootView, usable: (t: Target
     if (!inHouse(h.lot, p.x, p.z)) continue;
     for (const l of h.loot) {
       if (l.level !== p.level || l.roomId !== room?.id || !loot.visible(l) || (l.container && !world.furniture.get(l.container)!.opened)) continue;
-      loot.at(l, pos); const d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d < 1.8) offer({ kind: 'loot', ref: l }, l.id, pos.x, pos.y, pos.z, d, ITEMS[l.item].heavy ? 0.25 : -0.4);
+      loot.at(l, pos); const d = Math.hypot(pos.x - p.x, pos.z - p.z); if (d < 1.8) offer({ kind: 'loot', ref: l }, l.id, pos.x, pos.y, pos.z, d, ITEMS[l.item].heavy && onUnsearched(h, l) ? 0.25 : -0.4);
     }
     for (const o of h.openings) {
       if (o.level !== p.level || o.kind === 'arch') continue;
