@@ -11,7 +11,23 @@ export function createPlayer(ctx: GameContext): System & { character: Character 
   const { state, input, world, bus } = ctx;
   const character = ctx.createCharacter('thief');
   ctx.view.add(character.group, 0, null);
-  let stride = 0, vx = 0, vz = 0, placed = '';
+  let stride = 0, vx = 0, vz = 0, placed = '', lastY = 0;
+
+  /** Slides a player who is pressing against a door jamb toward the middle of the open doorway. */
+  const throughDoor = (wantX: number, wantZ: number, step: number) => {
+    const p = state.player;
+    for (const h of ctx.houses) {
+      if (Math.abs(p.x - h.center.x) > 32 || Math.abs(p.z - h.center.z) > 32) continue;
+      for (const o of h.openings) {
+        if (o.level !== p.level || !(o.open || o.broken || o.kind === 'arch') || o.kind === 'window') continue;
+        const alongX = o.axis === 'x', along = alongX ? p.x - o.x : p.z - o.z, across = alongX ? p.z - o.z : p.x - o.x, push = alongX ? wantZ : wantX;
+        const slack = Math.max(0.05, o.width / 2 - 0.34);
+        if (Math.abs(across) > 0.62 || Math.abs(along) > o.width / 2 + 0.2 || Math.abs(along) <= slack || Math.abs(push) < 0.3 || (across * push > 0 && Math.abs(across) > 0.4)) continue;
+        const d = -Math.sign(along) * Math.min(step, Math.abs(along) - slack), m = world.move(p.x, p.z, p.level, alongX ? d : 0, alongX ? 0 : d);
+        p.x = m.x; p.z = m.z; p.y = m.y; p.level = m.level; return;
+      }
+    }
+  };
 
   const update = (dt: number) => {
     const p = state.player;
@@ -40,9 +56,11 @@ export function createPlayer(ctx: GameContext): System & { character: Character 
     vx += (tx - vx) * ease; vz += (tz - vz) * ease;
     if (!free) { vx = 0; vz = 0; }
     if (free) {
-      const m = world.move(p.x, p.z, p.level, vx * dt, vz * dt), moved = Math.hypot(m.x - p.x, m.z - p.z);
-      p.speed = dt > 0 ? moved / dt : 0;
+      const x0 = p.x, z0 = p.z, step = Math.hypot(vx, vz) * dt, m = world.move(x0, z0, p.level, vx * dt, vz * dt);
       p.x = m.x; p.z = m.z; p.y = m.y; p.level = m.level;
+      if (len && Math.hypot(p.x - x0, p.z - z0) < step * 0.8) throughDoor(tx, tz, step * 0.8);
+      const moved = Math.hypot(p.x - x0, p.z - z0);
+      p.speed = dt > 0 ? moved / dt : 0;
       if (len) { let d = Math.atan2(tx, tz) - p.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); p.yaw += d * (1 - Math.exp(-dt * 12)); }
       stride += moved;
       if (stride > (p.sprint ? 1.25 : p.crouch ? 0.6 : 0.8)) {
@@ -55,8 +73,12 @@ export function createPlayer(ctx: GameContext): System & { character: Character 
       }
     } else if (!p.vehicle) p.speed = 0;
 
-    const pose: Pose = p.busy ? (p.crouch ? 'crouch' : 'pick') : heavy ? 'carry' : p.crouch ? (p.speed > 0.2 ? 'crouchwalk' : 'crouch') : p.sprint && p.speed > 1 ? 'run' : p.speed > 0.2 ? 'walk' : p.flashlight ? 'aim_light' : 'idle';
-    if (!p.busy) character.setPose(pose, p.speed);
+    const climbing = p.busy && Math.abs(p.y - lastY) > dt * 0.4;
+    lastY = p.y;
+    const pose: Pose = climbing ? 'climb' : p.busy ? (p.crouch ? 'crouch' : 'pick') : heavy ? 'carry' : p.crouch ? (p.speed > 0.2 ? 'crouchwalk' : 'crouch') : p.sprint && p.speed > 1 ? 'run' : p.speed > 0.2 ? 'walk' : p.flashlight ? 'aim_light' : 'idle';
+    if (!p.busy || climbing) character.setPose(pose, p.speed);
+    character.setTorch?.(p.flashlight && !p.hiddenIn);
+    character.setGround?.(p.level === 0 && !p.busy && world.stairT(p.x + Math.sin(p.yaw) * 0.4, p.z + Math.cos(p.yaw) * 0.4) || (p.y > 0.02 && p.y < 2.98) ? world.tread : null);
     character.group.position.set(p.x, p.y, p.z);
     character.group.rotation.y = p.yaw;
     character.update(dt);

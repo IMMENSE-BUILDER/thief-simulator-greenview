@@ -129,6 +129,13 @@ export function compileHouse(src: HouseSrc): House {
   };
   for (const r of src.rooms) r.f?.forEach((p) => place(p, r));
   src.yard?.forEach((p) => place(p as Piece, null));
+  // Desk chairs are pulled up until whoever sits there can reach the keyboard.
+  for (const c of furniture) if (c.type === 'office_chair') {
+    const sx = Math.round(Math.sin(c.yaw)), sz = Math.round(Math.cos(c.yaw));
+    const gap = (t: Furniture) => (t.x - c.x) * sx + (t.z - c.z) * sz - ((t.quarter + c.quarter) % 2 ? t.spec.w : t.spec.d) / 2, aside = (t: Furniture) => Math.abs((t.x - c.x) * sz) + Math.abs((t.z - c.z) * sx);
+    const desk = furniture.filter((t) => t.roomId === c.roomId && t.type.endsWith('desk') && gap(t) > 0.34 && gap(t) < 1.6 && aside(t) < 0.7).sort((a, b) => gap(a) - gap(b))[0];
+    if (desk) { const by = gap(desk) - 0.34; c.x += sx * by; c.z += sz * by; }
+  }
 
   // ---- fences with gates
   const fences: FencePiece[] = [];
@@ -185,7 +192,7 @@ export function compileHouse(src: HouseSrc): House {
     lasers: (src.lasers ?? []).map((l, i) => { const a = F.pt(l.r[0], l.r[1]), b = F.pt(l.r[2], l.r[3]); return { id: `${id}.laser${i}`, houseId: id, level: l.lv ?? 0, x0: a.x, z0: a.z, x1: b.x, z1: b.z, power: l.power ?? 'main' }; }),
     breakers: (src.breakers ?? []).map((b, i) => ({ id: `${id}.brk${i}`, houseId: id, ...F.pt(b.x, b.z), yaw: F.yaw(b.yaw), power: b.power ?? 'main', label: b.label ?? 'Breaker Box' })),
     alarm: src.alarm ? { id: `${id}.alarm`, houseId: id, level: src.alarm.lv ?? 0, ...F.pt(src.alarm.x, src.alarm.z), yaw: F.yaw(src.alarm.yaw), tier: src.alarm.tier, armed: src.alarm.armed } : null,
-    guards: (src.guards ?? []).map((g, i) => ({ id: `${id}.g${i}`, houseId: id, kind: g.kind, name: g.name, from: g.from, to: g.to, route: g.route.map(([x, z, lv]) => ({ ...F.pt(x, z), level: lv ?? 0 })) })),
+    guards: (src.guards ?? []).map((g, i) => ({ id: `${id}.g${i}`, houseId: id, kind: g.kind, name: g.name, from: g.from, to: g.to, sight: g.sight, pace: g.pace, route: g.route.map(([x, z, lv]) => ({ ...F.pt(x, z), level: lv ?? 0 })) })),
   };
 }
 

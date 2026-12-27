@@ -15,6 +15,8 @@ export interface Box extends Rect {
 export interface PathPoint { x: number; z: number; level: Level }
 export interface Path { points: PathPoint[]; doors: Opening[]; length: number }
 
+/** Treads in every staircase. */
+export const STEPS = 16;
 const CELL = 0.4, HASH = 2, NPC_R = 0.24;
 const inRect = (r: Rect, x: number, z: number, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
 
@@ -138,6 +140,11 @@ export class WorldModel {
     }
     return null;
   }
+  /** Surface under a foot near a stair: the tread itself rather than the smooth slope bodies follow. */
+  tread = (x: number, z: number, y: number): number => {
+    const s = this.stairT(x, z);
+    return s ? Math.min(STEPS, Math.floor(s.t * STEPS) + 1) * (STORY_H / STEPS) : y > STORY_H / 2 ? STORY_H : 0;
+  };
   groundY(x: number, z: number, level: Level): number {
     if (level === 1) return STORY_H;
     const s = this.stairT(x, z);
@@ -184,24 +191,30 @@ export class WorldModel {
     return hit;
   }
 
+  // Runs hundreds of times a frame for vision cones, so it must not allocate.
   private cast(ax: number, az: number, ay: number, bx: number, bz: number, by: number, level: Level, visit: (b: Box, t: number) => boolean) {
-    const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz), stamp = ++this.stampNo, n = Math.max(1, Math.ceil(len / (HASH * 0.45)));
+    const dx = bx - ax, dz = bz - az, dy = by - ay, len = Math.hypot(dx, dz), stamp = ++this.stampNo, n = Math.max(1, Math.ceil(len / (HASH * 0.45)));
+    const px = Math.abs(dx) < 1e-9, pz = Math.abs(dz) < 1e-9, py = Math.abs(dy) < 1e-9;
+    let lastX = NaN, lastZ = NaN;
     for (let k = 0; k <= n; k++) {
       const cx = Math.floor((ax + (dx * k) / n) / HASH), cz = Math.floor((az + (dz * k) / n) / HASH);
+      if (cx === lastX && cz === lastZ) continue;
+      lastX = cx; lastZ = cz;
       for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
         const list = this.hash.get(this.key(i, j, level));
         if (!list) continue;
-        for (const b of list) {
+        for (let m = 0; m < list.length; m++) {
+          const b = list[m];
           if (b.stamp === stamp) continue;
           b.stamp = stamp;
           let t0 = 0, t1 = 1;
-          for (const [o, d, lo, hi] of [[ax, dx, b.x0, b.x1], [az, dz, b.z0, b.z1], [ay, by - ay, b.y0, b.y1]]) {
-            if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t1 = -1; break; } continue; }
-            const p = (lo - o) / d, q = (hi - o) / d;
-            t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
-            if (t0 > t1) break;
-          }
-          if (t0 <= t1 && visit(b, t0)) return;
+          if (px) { if (ax < b.x0 || ax > b.x1) continue; }
+          else { const p = (b.x0 - ax) / dx, q = (b.x1 - ax) / dx; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) continue; }
+          if (pz) { if (az < b.z0 || az > b.z1) continue; }
+          else { const p = (b.z0 - az) / dz, q = (b.z1 - az) / dz; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) continue; }
+          if (py) { if (ay < b.y0 || ay > b.y1) continue; }
+          else { const p = (b.y0 - ay) / dy, q = (b.y1 - ay) / dy; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); if (t0 > t1) continue; }
+          if (visit(b, t0)) return;
         }
       }
     }

@@ -127,7 +127,8 @@ export interface Loot {
 }
 
 /** An item owned by the player. */
-export interface HeldItem { uid: string; item: ItemId; lootId: string | null; houseId: HouseId | null }
+export interface HeldItem { uid: string; item: ItemId; lootId: string | null; houseId: HouseId | null; /** How the job went; stamped by economy when the item reaches the hideout. */ run?: RunStamp }
+export interface RunStamp { id: number; /** Hour of day it was taken. */ hour: number; alarm: boolean; seen: boolean; forced: boolean; hot: boolean }
 
 // ---------------------------------------------------------------- furniture
 
@@ -227,6 +228,8 @@ export interface GuardDef {
   route: Spot[];
   /** Active hours; may wrap midnight. */
   from: number; to: number;
+  /** How far they can make someone out, m, and the pace of the round, m/s, when not the usual. */
+  sight?: number; pace?: number;
 }
 
 // ---------------------------------------------------------------- house
@@ -280,6 +283,14 @@ export interface ContractDef {
   payout: number;
   /** Extra conditions checked on delivery. */
   noAlarm?: boolean; unseen?: boolean;
+  /** No door, window or case smashed in that house. */
+  noForce?: boolean;
+  /** Must be taken between these hours; may wrap midnight. */
+  hours?: [from: number, to: number];
+  /** Every wanted item has to come from one trip. */
+  sameRun?: boolean;
+  /** Generated daily order rather than an authored contract. */
+  order?: boolean;
   requiresCompleted?: number;
 }
 
@@ -327,7 +338,15 @@ export interface HouseState {
   alertedThisRun: boolean;
   seenThisRun: boolean;
   completed: boolean;
+  /** Loot ids that ever reached the hideout; survives restocking. */
+  secured: string[];
+  /** Absolute minute each missing item reached the hideout, for restocking. */
+  takenAt: Record<string, number>;
 }
+
+export type Quality = 'low' | 'medium' | 'high';
+/** Player preferences. Stored apart from the save, so a new game keeps them. */
+export interface Settings { volume: number; quality: Quality }
 
 export interface PoliceState {
   phase: PolicePhase;
@@ -365,6 +384,13 @@ export interface GameState {
   police: PoliceState;
   contractsActive: string[];
   contractsDone: string[];
+  /** Next first-run hint, or -1 once finished or skipped. */
+  tutorial: number;
+  /** The closing scene has been shown. */
+  ending: boolean;
+  /** House the player marked on the map; null follows contracts and progress. */
+  target: HouseId | null;
+  settings: Settings;
   stats: { heists: number; arrests: number; itemsStolen: number; locksPicked: number; safesCracked: number; bestHaul: number };
 }
 
@@ -396,6 +422,7 @@ export interface GameEvents {
   contractDone: { contract: ContractDef };
   gearBought: { gear: GearDef };
   saved: Record<string, never>;
+  settingsChanged: Settings;
   toast: { text: string; tone?: 'info' | 'good' | 'warn' | 'bad' };
 }
 
@@ -422,6 +449,8 @@ export interface ViewService {
   /** House and level currently cut away, for effects that need to match. */
   readonly cut: { houseId: HouseId | null; level: Level };
   shake(amount: number): void;
+  /** Compile every shader and upload every mesh and texture of the street, so nothing hitches the first time it is seen. */
+  warm(): Promise<void>;
   /** Render another scene instead of the street (title and hideout backdrops); null returns to the game. */
   setBackdrop(b: { scene: THREE.Scene; camera: THREE.Camera } | null): void;
 }
@@ -511,6 +540,10 @@ export interface Character {
   update(dt: number): void;
   /** Attach a prop between the hands, or null to clear. */
   hold(obj: THREE.Object3D | null): void;
+  /** Hold a lit flashlight in the right hand, on top of any pose. */
+  setTorch?(on: boolean): void;
+  /** Height under each foot while on a stair, or null on level ground. */
+  setGround?(at: ((x: number, z: number, y: number) => number) | null): void;
   dispose(): void;
 }
 export type CharacterRole = 'thief' | 'resident' | 'guard' | 'police' | 'dog';

@@ -48,7 +48,7 @@ export interface HouseSrc {
   alarm?: { x: number; z: number; yaw: number; lv?: Level; tier: number; armed: 'away' | 'night' | 'always' };
   motion?: [x: number, z: number][];
   residents: ResidentSrc[];
-  guards?: (Pick<GuardDef, 'kind' | 'name' | 'from' | 'to'> & { route: [number, number, Level?][] })[];
+  guards?: (Pick<GuardDef, 'kind' | 'name' | 'from' | 'to' | 'sight' | 'pace'> & { route: [number, number, Level?][] })[];
   patio?: [number, number];
 }
 

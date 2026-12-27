@@ -1,0 +1,28 @@
+.hm-root { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; pointer-events: auto; background: radial-gradient(ellipse at center, rgba(5, 8, 12, 0.36) 0%, rgba(5, 8, 12, 0.72) 100%); font-family: var(--font); color: var(--text); user-select: none; animation: hm-in 0.18s ease-out; }
+.hm-panel { width: min(800px, calc(100vw - 24px)); box-sizing: border-box; padding: 16px 20px 14px; background: var(--glass-strong); border-color: var(--line-strong); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05); backdrop-filter: blur(7px); transition: border-color 0.2s; }
+.hm-panel[data-end='success'] { border-color: var(--cash); }
+.hm-panel[data-end='fail'] { border-color: var(--danger); }
+.hm-head { display: flex; align-items: baseline; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.hm-head h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.01em; }
+.hm-sub { color: var(--muted); font-size: 15px; }
+.hm-pips { margin-left: auto; display: flex; gap: 5px; align-self: center; }
+.hm-pips i { width: 16px; height: 5px; border-radius: 2px; background: rgba(190, 208, 224, 0.2); }
+.hm-pips i.on { background: var(--warn); }
+.hm-canvas { display: block; width: 100%; aspect-ratio: 760 / 430; height: auto; margin-top: 8px; cursor: crosshair; touch-action: none; }
+.hm-msg { min-height: 22px; margin: 4px 0 10px; text-align: center; font-size: 16px; font-weight: 600; color: var(--text); }
+.hm-msg[data-tone='good'] { color: var(--cash); }
+.hm-msg[data-tone='warn'] { color: var(--warn); }
+.hm-msg[data-tone='bad'] { color: var(--danger); }
+.hm-msg.pop { animation: hm-pop 0.22s ease-out; }
+.hm-foot { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+.hm-hint { display: inline-flex; align-items: center; gap: 5px; }
+.hm-hint kbd { min-width: 14px; padding: 1px 6px 2px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; background: rgba(255, 255, 255, 0.05); color: var(--text); font: 600 13px var(--font); text-align: center; }
+.hm-exit { margin-left: auto; cursor: pointer; }
+.hm-exit:hover { color: var(--text); }
+.hm-scope { position: fixed; inset: 0; z-index: 5; pointer-events: none; font-family: var(--font); color: var(--text); }
+.hm-scope svg { width: 100%; height: 100%; display: block; }
+.hm-scope p { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); margin: 0; padding: 5px 12px; font-size: 14px; white-space: nowrap; }
+.hm-scope kbd { font: 600 13px var(--font); padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 3px; }
+@keyframes hm-in { from { opacity: 0; } }
+@keyframes hm-pop { from { transform: translateY(4px); opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .hm-root, .hm-msg.pop { animation: none; } }
