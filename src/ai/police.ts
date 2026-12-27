@@ -3,7 +3,7 @@ import type { Evidence, Sim } from './sim';
 import type { Furniture, HouseId, Opening, PolicePhase, Pose, Spot } from '../core/types';
 import { createRig } from '../characters';
 import { STREET } from '../data/compile';
-import { Cruiser, barricade, type Waypoint } from './cruiser';
+import { Cruiser, barricade, type Blocker, type Waypoint } from './cruiser';
 import { Hunter } from './guard';
 import { REMARK } from './npc';
 import { dist, type SearchPoint } from './sim';
@@ -165,11 +165,11 @@ export class PoliceForce {
       if ((q.delay -= dt) > 0) continue;
       q.car.place(q.from[0].x, q.from[0].z, -Math.PI / 2); q.car.speed = 12; q.car.siren = true; q.car.drive(q.to, q.yaw); this.queue.splice(i, 1);
     }
-    const blockers: { x: number; z: number; r: number; stop: boolean }[] = [];
-    for (const v of Object.values(state.vehicles)) if (v.available && world.onRoad(v.x, v.z, 1)) blockers.push({ x: v.x, z: v.z, r: 1.15, stop: Math.abs(v.speed) > 1 || state.player.vehicle === v.id && Math.abs(v.z) < 1 });
+    const blockers: Blocker[] = [];
+    for (const v of Object.values(state.vehicles)) if (v.available && world.onRoad(v.x, v.z, 1)) blockers.push({ x: v.x, z: v.z, yaw: v.yaw, r: 1.15, stop: Math.abs(v.speed) > 1 || state.player.vehicle === v.id && Math.abs(v.z) < 2 });
     if (!state.player.vehicle && !state.player.hiddenIn && world.onRoad(state.player.x, state.player.z)) blockers.push({ x: state.player.x, z: state.player.z, r: 0.5, stop: true });
     for (const c of this.cars) if (c.active && !this.queue.some((q) => q.car === c)) {
-      const others = blockers.concat(this.cars.filter((o) => o !== c && o.active && Math.abs(o.speed) < 0.5 && !this.blockCars.includes(o)).map((o) => ({ x: o.x, z: o.z, r: 1.1, stop: false })));
+      const others = blockers.concat(this.cars.filter((o) => o !== c && o.active && Math.abs(o.speed) < 0.5 && !this.blockCars.includes(o)).map((o) => ({ x: o.x, z: o.z, yaw: o.yaw, r: 1.1, stop: false })));
       c.step(dt, others);
     }
 

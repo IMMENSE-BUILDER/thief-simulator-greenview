@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HouseId } from '../src/core/types';
 import { PLAYERS, heist } from './burglar';
 
@@ -9,8 +9,6 @@ async function rate(id: HouseId, who: keyof typeof PLAYERS) {
   for (let s = 0; s < RUNS; s++) { if (heist(id, PLAYERS[who], s * 977 + 13).outcome === 'clean') clean++; await new Promise((ok) => setTimeout(ok)); }
   return clean / RUNS;
 }
-// Cruisers are built the first time the police come; get that out of the way.
-beforeAll(() => { heist('h105', PLAYERS.reckless, 1); });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('fairness over many heists', () => {

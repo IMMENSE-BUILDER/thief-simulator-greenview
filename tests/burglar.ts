@@ -69,8 +69,9 @@ function bestHour(h: House) {
 
 /** Plays one burglary against the real AI: real routes, real noise, real sight. The seed also decides Math.random. */
 export function heist(id: HouseId, who: Player, seed: number, forceHour?: number, trace?: (line: string) => void): Heist {
-  // Three.js draws UUIDs from Math.random, so building and caching meshes must not use up the heist's own dice.
-  const rnd = seeded(seed), dice = vi.spyOn(Math, 'random').mockImplementation(seeded(~seed));
+  // Three.js draws mesh UUIDs from Math.random, and meshes are cached on first use, so it gets dice of its own.
+  const rnd = seeded(seed), other = seeded(~seed);
+  vi.spyOn(Math, 'random').mockImplementation(() => (new Error().stack!.split('\n', 5).some((l) => l.includes('/three/')) ? other() : rnd()));
   for (const h of HOUSES) for (const o of h.openings) { o.open = o.kind === 'arch'; o.broken = false; o.locked = o.lock.type !== 'none'; }
   const house = houseById[id], state = freshState(), world = new WorldModel(HOUSES), bus = new EventBus();
   for (const f of house.furniture) f.opened = false; for (const l of house.loot) l.taken = false;
@@ -86,7 +87,6 @@ export function heist(id: HouseId, who: Player, seed: number, forceHour?: number
   bus.on('policeCalled' as keyof GameEvents, ((e: { reason: string }) => { reported = true; why ||= `${e.reason} at ${Math.round(t)}s (${(p.x - house.center.x).toFixed(1)}, ${(p.z - house.center.z).toFixed(1)}, ${p.level})`; }) as never);
   bus.on('playerCaught', (e) => { caught = true; why += ` caught by ${e.by}`; });
   const ai = createAi(ctx), npcs = ai.npcs as Npc[], DT = 1 / 15;
-  dice.mockImplementation(rnd);
   let lag = 0, t = 0, stride = 0, taken = 0;
   const over = () => caught || t > 900;
   const noise = (kind: Parameters<typeof makeNoise>[1], r: number, at: { x: number; z: number } = p) => makeNoise(ctx, kind, at.x, at.z, p.level, r);

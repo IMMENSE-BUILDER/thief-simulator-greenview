@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { SPECS, collide, drive, pushFromBody, restingMotion } from '../src/heist/vehicles/physics';
 import { createAi } from '../src/ai';
 import type { Npc } from '../src/ai/npc';
 import { createCharacter } from '../src/characters';
@@ -185,5 +186,30 @@ describe('police', () => {
   });
   it('reach the estate at the end of the road without driving off it', () => {
     const g = rig(1); const off = new Set<string>(); g.ai.callPolice('h106', 'test'); g.run(260, () => { for (const c of g.ai.policeCars) if (!g.world.onRoad(c.x, c.z, 0.6)) off.add(`${c.x.toFixed()},${c.z.toFixed(1)} ${g.state.police.phase}`); }, 1 / 20); expect([...off]).toEqual([]); expect(g.state.police.phase).toBe('none');
+  });
+  describe('meeting the van head-on', () => {
+    /** Puts the occupied van in a responding cruiser's way, driven by the real vehicle physics. */
+    const meet = (z: number, throttle: number, seconds: number) => {
+      const g = rig(1), v = g.state.vehicles.van, m = restingMotion(69.6, z, Math.PI / 2), out = { x: 0, z: 0 }, spec = SPECS.van;
+      g.state.player.vehicle = 'van'; g.ai.callPolice('h103', 'test');
+      const res = { m, passed: false, arrived: 0, worst: 0 };
+      const resolve = (x: number, z2: number, r: number, o: { x: number; z: number }) => { const w = g.world.move(x, z2, 0, 0, 0, r); o.x = w.x; o.z = w.z; for (const c of g.ai.policeCars) if (pushFromBody(c, SPECS.sports, o.x, o.z, r, out)) { o.x = out.x; o.z = out.z; } };
+      const sync = () => { Object.assign(v, { x: m.x, z: m.z, yaw: m.yaw, speed: m.speed }); g.put(m.x, m.z); };
+      sync();
+      g.run(seconds, () => {
+        const near = g.ai.policeCars.some((c) => Math.abs(c.x - m.x) < 9);
+        const steer = Math.max(-1, Math.min(1, (m.yaw - Math.PI / 2) * -3));
+        if (near || m.speed) { drive(m, spec, { throttle, steer: throttle ? steer : 0, handbrake: false }, 1 / 30, 0); collide(m, spec, resolve); }
+        sync();
+        for (const c of g.ai.policeCars) for (const k of [-1.4, 0, 1.4]) { const x = m.x + Math.sin(m.yaw) * k, z2 = m.z + Math.cos(m.yaw) * k; if (pushFromBody(c, SPECS.sports, x, z2, 0.8, out)) res.worst = Math.max(res.worst, Math.hypot(out.x - x, out.z - z2)); }
+        res.arrived = g.ai.policeCars.filter((c) => c.x < m.x - 6).length;
+        if (m.x > 80) res.passed = true;
+      });
+      return res;
+    };
+    for (const z of [-0.95, -0.5, 0, 0.5, 0.95]) {
+      it(`gets by a van standing at z ${z}`, () => { const r = meet(z, 0, 80); expect(r.arrived).toBeGreaterThanOrEqual(2); expect(r.worst).toBeLessThan(0.15); });
+      it(`makes way for a van pressing on at z ${z}`, () => { const r = meet(z, 0.5, 80); expect([r.passed, r.m.x > 80]).toEqual([true, true]); expect(r.worst).toBeLessThan(0.3); });
+    }
   });
 });
